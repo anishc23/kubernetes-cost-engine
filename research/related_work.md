@@ -32,6 +32,25 @@ VPA's target apply to it.
 **Kubecost and OpenCost** solve cost allocation, a different and harder problem
 that needs billing data. No comparison is made with them.
 
+## Sizing from history
+
+**SHOWAR** (Baarzi and Kesidis, SoCC 2021) [22]† sets the CPU and memory of microservices
+from the variance of past usage. A rule in that spirit, the mean plus three standard
+deviations, is included as a baseline. At equal reliability it cost more than the observed
+maximum in all four cases ([table](../analysis/tables/trace_equal_reliability.csv)). This
+tests the sizing rule on services, not SHOWAR as a system.
+
+**RUBAS** (Rattihalli et al., IEEE CLOUD 2019) [23]† estimates container resources on
+Kubernetes and applies them by migrating containers instead of restarting them, with VPA as
+the comparison; earlier work by the same author [24]† does so on Mesos. **HAPPIES** (CCGrid
+2024) [25]† and **Coach** (ASPLOS 2025) [26]† predict demand from history to overcommit
+whole machines, Coach by combining VMs that peak at different times. That is information a
+per-container recommender does not use. **Golgi** (Li et al., SoCC 2023)
+[28]† overcommits serverless functions from their past usage and watches for the
+consequences. **Shekhar et al.** (IEEE CLOUD 2018) [27]† show why
+interference between neighbours belongs in the decision, which the
+[live experiment](live.md) confirms.
+
 ## Recent work close to this project
 
 Two 2026 preprints overlap with parts of this repository, and it would be wrong to
@@ -67,6 +86,14 @@ from data rather than from an assumed distribution.
 oversubscribe power, and **Ambati et al.** (OSDI 2020) [19] lend out unused VM capacity
 while protecting its owner. Both accept that estimates fail and design for it, which the
 [drift study](drift.md) suggests is necessary here as well.
+
+## Learned forecasts
+
+**Christofidi, Papaioannou and Doudali** (SoCC 2023) [29]† ask whether machine learning is
+necessary for forecasting cloud resource usage. Their LSTM models scored well, and on
+inspection were returning the previous value shifted by one step. This project's
+[drift study](drift.md) meets the same wall from another side: what matters is the change,
+and past usage does not announce it.
 
 ## Online control
 
@@ -105,7 +132,7 @@ approach of **Manski** [16].
    demand. In simulation the true demand is generated, so recommendations can be
    scored against it. On traces it is unknown, so failure rates are bounded rather
    than guessed. No published evaluation of VPA's targets on public production
-   traces was found, but the search was not systematic.
+   traces was found in a [documented search](literature/README.md).
 2. **A transfer study.** The same hypotheses tested on synthetic workloads and on
    two production traces, with the rejection rules fixed beforehand.
 3. **A test of calibrated margins where their assumption fails:** forward in time,
@@ -139,6 +166,14 @@ results from a live production cluster.
 20. H. Qiu et al. *FIRM: An Intelligent Fine-Grained Resource Management Framework for SLO-Oriented Microservices.* OSDI 2020. arXiv:2008.08509
 21. Y. Al-Dhuraibi, F. Paraiso, N. Djarallah, P. Merle. *Autonomic Vertical Elasticity of Docker Containers with ElasticDocker.* IEEE CLOUD 2017. doi:10.1109/CLOUD.2017.67
 
-The search covered these venues by title and topic through Crossref, Semantic Scholar and
-arXiv. It was not a systematic review, and nothing suitable was found in IEEE Transactions
-on Cloud Computing.
+22. A. F. Baarzi, G. Kesidis. *SHOWAR: Right-Sizing And Efficient Scheduling of Microservices.* SoCC 2021. doi:10.1145/3472883.3486999
+23. G. Rattihalli, M. Govindaraju, H. Lu, D. Tiwari. *Exploring Potential for Non-Disruptive Vertical Auto Scaling and Resource Estimation in Kubernetes.* IEEE CLOUD 2019. doi:10.1109/CLOUD.2019.00018
+24. G. Rattihalli. *Exploring Potential for Resource Request Right-Sizing via Estimation and Container Migration in Apache Mesos.* UCC Companion 2018. doi:10.1109/UCC-Companion.2018.00035
+25. Z. Huang et al. *HAPPIES: a History-Aware Efficient Cloud Resource Overcommitment System.* CCGrid 2024. doi:10.1109/CCGrid59990.2024.00064
+26. B. Reidys et al. *Coach: Exploiting Temporal Patterns for All-Resource Oversubscription in Cloud Platforms.* ASPLOS 2025. doi:10.1145/3669940.3707226
+27. S. Shekhar et al. *Performance Interference-Aware Vertical Elasticity for Cloud-Hosted Latency-Sensitive Applications.* IEEE CLOUD 2018. doi:10.1109/CLOUD.2018.00018
+28. S. Li et al. *Golgi: Performance-Aware, Resource-Efficient Function Scheduling for Serverless Computing.* SoCC 2023. doi:10.1145/3620678.3624645
+29. G. Christofidi, K. Papaioannou, T. D. Doudali. *Is Machine Learning Necessary for Cloud Resource Usage Forecasting?* SoCC 2023. doi:10.1145/3620678.3624790
+
+How the search was done, with all candidates and decisions, is in
+[literature/](literature/README.md).

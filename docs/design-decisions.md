@@ -67,7 +67,9 @@ A learned predictor would have to beat a percentile with a calibrated margin, on
 unseen workloads, by enough to justify a model lifecycle inside an infrastructure
 component. The [trace study](../research/external_validation.md) does show room between the calibrated
 policy and a perfect forecast. But the failures left over come on days that give no
-warning in the usage data, which is all such a model would see.
+warning in the usage data, which is all such a model would see. Independent work found that
+LSTM forecasts of cloud usage largely repeat the previous value (Christofidi et al., SoCC
+2023).
 
 ## Apply mode is a separate package
 
