@@ -165,7 +165,7 @@ def build():
 
     s += section("1. CV entry at a glance", facts([
         ("Title", "Kubernetes Cost Optimization Engine: resource right-sizing service and evaluation study"),
-        ("Role and dates", "Independent project, sole author. September to December 2026."),
+        ("Role and dates", "Independent project, sole author, developed with AI assistance. September to December 2026."),
         ("Links", f"github.com/{REPO} | explorer: anishc23.github.io/kubernetes-cost-engine"),
         ("Stack", "Go, client-go, Prometheus/PromQL, Kubernetes, Helm, Docker, kind, Grafana, GitHub Actions; Python (pandas, numpy, matplotlib)"),
         ("One line", f"A Go service that right-sizes Kubernetes workloads, evaluated on {n:,} simulated conditions and on {total:,} services from Google and Alibaba production traces."),
@@ -250,6 +250,7 @@ def build():
         ["Latency measured in a controlled experiment on a kind cluster", "Latency or reliability improved for real users"],
         ["An evaluation method and an empirical study", "A novel algorithm. Conformal right-sizing exists already (arXiv:2607.24773)"],
         ["Compared with VPA's algorithm on identical data", "Better than VPA: it saves more and fails more, by design"],
+        ["Initiated, specified and directed by me, developed with AI assistance (career/statement-of-contribution.md)", "Written from scratch or without assistance"],
         ["Benchmarked at 10,000 workloads against a stand-in", "Run on a real cluster of that size"],
     ], (0.5, 0.5)))
 

@@ -1,114 +1,105 @@
 # Statement of Contribution
 
-*A precise account of what was built, what was discovered, and what was borrowed —
-written so that each claim can be checked against the repository.*
+*What was built and found, how it was made, and what was borrowed, written so that each claim
+can be checked.*
 
 ---
 
-## Independent work
+## How this project was made
 
-All code, experimental design, analysis and documentation in this repository is my
-own, written from scratch. No portion is derived from another right-sizing
-implementation.
+I initiated and directed this project, and I am responsible for what it claims. It was
+developed with substantial AI assistance: the code, the detailed design, the analysis and the
+documentation were largely produced with an AI coding assistant, working from my
+specifications and requests.
 
-## What I designed
+**What I set:**
 
-**The evaluation methodology.** The central contribution. Recognising that
-observed usage is censored by the configuration under test, and constructing an
-evaluation that separates demand from observation, censors the observation
-deliberately, and scores recommendations against demand over a held-out horizon.
+- the research question: do different policies for CPU and memory save cost without
+  unacceptable risk, and how would one know;
+- the frame of the study: a baseline system, competing strategies, workload classes with
+  known ground truth, reliability measured next to savings, and ablations;
+- the requirement that evidence of OOM kills must prevent unsafe memory reductions;
+- the rule that results contradicting the design are reported;
+- the second phase: validation on production traces, an audit of the code against its
+  documentation, and the engineering standards for release;
+- the scope, and when to stop.
 
-**The workload taxonomy.** Ten generative classes calibrated so their peak duty
-cycles span three distinct regimes relative to p95 and p99. The calibration was
-iterative: an initial version had burst intervals that placed every class's peaks
-inside p99's reach, which would have made the strategy comparison uninformative. I
-diagnosed this by measuring the p95/max and p99/max ratios per class and adjusted
-the duty cycles, then asserted the resulting properties in tests.
+**What was worked out with AI assistance, within that frame:** the implementation and tests,
+the calibration of the workload classes, the treatment of censored usage, the constrained
+objective, the protocols, the statistical analysis, the diagnosis of defects, and the text.
 
-**The constrained objective.** Choosing a feasibility constraint over a weighted
-score, because a weighted score requires an exchange rate between dollars and
-OOMKills that nobody can defend, and because encoding one lets a policy trade
-reliability at a rate no operator agreed to.
+No code was taken from another right-sizing implementation. The Vertical Pod Autoscaler's
+algorithm was reimplemented as a baseline and is checked against the upstream module.
 
-**The safety gate architecture.** Separating pure statistical strategies from
-evidence-consuming gates, with an ordered chain and a monotonicity invariant. The
-separation is what keeps the experimental baselines honest.
+## The parts that matter most
 
-## What I discovered
+**The evaluation methodology.** Observed usage is censored by the configuration under test.
+The evaluation separates demand from observation, censors the observation deliberately, and
+scores recommendations against demand over a period the engine never saw.
 
-The findings are documented with evidence in `research/results.md` and
-`research/external_validation.md`. The three I consider most valuable:
+**The workload classes.** Ten generative classes whose peaks fall in three regimes relative to
+p95 and p99. A first version put every peak within reach of p99, which would have made the
+comparison uninformative. The corrected properties are asserted by tests.
 
-1. That a reliability constraint *reverses* the strategy ranking — which means
-   savings-only evaluation is not conservative, it is wrong.
-2. That the observed maximum is not an upper bound (47% survival), contradicting a
-   widely held intuition.
-3. That a safety margin cannot rescue a statistic that structurally excludes the
-   event — a distinction invisible from failure rates alone.
+**The constrained objective.** A feasibility constraint instead of a weighted score, because a
+weighted score needs an exchange rate between dollars and OOM kills that nobody can defend.
 
-## What I got wrong, and corrected
+**The separation of strategies and safety gates.** Strategies compute from statistics only;
+gates may hold a reduction back. This keeps the experimental baselines honest.
 
-These are included deliberately, because a project whose experiments only ever
-confirm its design is not measuring the design.
+## What was found
 
-**The default policy.** I shipped CPU p95 × 1.15 reasoning that CPU degradation is
-recoverable and therefore tolerates a lower percentile. The reasoning is sound and
-the default was wrong: it left 34% of demanded CPU work unserved on bursty
-workloads. I derived a replacement from the data and validated it in a separate
-confirmatory run. That replacement was wrong too: on production traces it was too small
-for 5% and 13% of services. The current default was chosen on half of those services and
-tested on the other half.
+The evidence is in `research/results.md`, `research/external_validation.md` and
+`research/live.md`. The most valuable findings:
 
-**The production path.** Usage was summed over replicas and compared with a per-pod
-request, and apply mode was documented but never connected. Both were found by checking
-the code against its documentation ([audit](../docs/audit.md)).
+1. A reliability constraint *reverses* the ranking of strategies, so evaluating savings alone
+   gives the wrong order, not merely an optimistic one.
+2. At equal reliability, the observed maximum reserves less than any percentile, on
+   production traces from Google and Alibaba.
+3. The observed maximum is still not an upper bound: with no margin it survived 47% of
+   conditions in simulation.
+4. Covering the CPU work does not keep responses fast on a busy node.
 
-**An ablation that measured nothing.** The OOM-protection ablation returned
-bit-identical results with the gate enabled and disabled. My first hypothesis was a
-wiring bug. It was an experimental design flaw: every catalog workload was
-over-provisioned, so none ever OOMed, so the gate had no evidence to act on. I
-added a configuration that deploys workloads below their peak demand — creating the
-already-failing, censored population the gate exists to protect — and report both
-versions.
+## What went wrong, and was corrected
 
-**A safety invariant that was too strong.** I asserted that no safety gate may
-lower a recommendation. It panicked mid-experiment on the minimum-change gate
-cancelling a 9% proposed *increase* — which is correct behaviour. The invariant
-should have been `result ≥ min(proposed, current)`. My test had passed because it
-lacked the near-current increase cases; I fixed both.
+**The default policy, twice.** CPU p95 × 1.15 left 34% of demanded work unserved on bursty
+workloads. Its replacement passed in simulation and was too small for 5% and 13% of
+production services. The current default was chosen on half of those services and tested on
+the other half.
 
-**A CLI that silently ignored flags.** Go's flag package stops parsing at the
-first non-flag argument, so `koctl recommend --namespace prod` dropped every flag
-without warning. Found by using the tool against a real cluster, not by any test.
+**The production path.** Usage was summed over replicas and compared with a per-pod request,
+and apply mode was documented but never connected. Both were found by checking the code
+against its documentation ([audit](../docs/audit.md)).
 
-## What I borrowed
+**An ablation that measured nothing.** The OOM-protection ablation gave identical results with
+the gate on and off, because no workload in the catalogue ever ran out of memory. A
+configuration with under-provisioned workloads was added, and both versions are reported.
+
+**A safety invariant that was too strong.** "No gate may lower a recommendation" failed when a
+gate rightly cancelled a small increase. The invariant is now `result ≥ min(proposed, current)`.
+
+**A CLI that silently ignored flags** placed after an argument. Found by using it against a
+real cluster, not by a test.
+
+## What was borrowed
 
 **Ideas, with attribution** (see `research/related_work.md`):
 
-- Percentile-based right-sizing with asymmetric CPU/memory handling is the
-  Kubernetes Vertical Pod Autoscaler's design.
+- Percentile-based right-sizing with asymmetric handling of CPU and memory is the Kubernetes
+  Vertical Pod Autoscaler's design.
 - The recommendation-only operating model is Goldilocks' contribution.
-- The observation that per-workload right-sizing is only half the problem, and
-  that bin packing is the other half, comes from the cluster scheduling literature
-  and is why the cost model reports an upper bound.
+- That per-workload right-sizing is only half the problem, and bin packing the other half,
+  comes from the cluster scheduling literature.
+- Conformal prediction has been applied to right-sizing virtual machines before.
 
-**Libraries:** client-go, the Prometheus Go client, sigs.k8s.io/yaml; pandas,
-numpy, scipy, matplotlib for analysis.
+**Libraries:** client-go, the Prometheus Go client, sigs.k8s.io/yaml; pandas, numpy and
+matplotlib for analysis.
 
-## Scope and honesty
+## What the evidence supports
 
-The strongest claim the evidence supports:
+> On controlled synthetic workloads with known demand, and on long-lived services from two
+> production clusters, these right-sizing strategies behave in these measurable ways, and the
+> differences between them are large enough to matter operationally.
 
-> On controlled synthetic workloads with known demand, and on long-lived services from
-> two production clusters, these right-sizing strategies behave in these measurable ways, and the differences between them are
-> large enough to matter operationally.
-
-Not supported, and stated as such throughout: results from a live production cluster,
-superiority over existing tools, or a novel algorithm.
-
-## Tooling disclosure
-
-This project was developed with AI assistance for implementation and drafting. The
-research questions, evaluation methodology, workload design, interpretation of
-results and the decisions to report negative findings are mine, and I can defend
-each design choice and each finding on its technical merits.
+Not supported: results from a live production cluster, superiority over existing tools, or a
+novel algorithm.
