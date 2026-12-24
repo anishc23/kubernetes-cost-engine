@@ -169,6 +169,10 @@ jobs:
       - name: End-to-end test
         run: go test ./test/e2e/ -tags=e2e -v -count=1 -timeout 15m
 
+      # Last, because it changes the cluster the tests above inspect.
+      - name: Apply mode
+        run: make e2e-apply
+
       - name: Diagnostics on failure
         if: failure()
         run: |

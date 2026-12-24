@@ -190,5 +190,11 @@ kind-deploy: kind-load ## Install the chart into the kind cluster
 e2e: ## Run the end-to-end test against a running kind cluster
 	go test ./test/e2e/ -tags=e2e -v -count=1 -timeout 20m
 
+.PHONY: e2e-apply
+e2e-apply: ## Turn apply mode on in the kind cluster and test it (changes the demo workloads)
+	helm upgrade cost-optimizer $(CHART) --namespace cost-optimizer --reuse-values \
+	  --set analysis.apply=true --set rbac.allowApply=true --wait --timeout 5m
+	E2E_APPLY=1 go test ./test/e2e/ -tags=e2e -run ApplyMode -v -count=1 -timeout 15m
+
 .PHONY: kind-e2e
-kind-e2e: kind-up kind-deploy e2e ## Full end-to-end run from an empty machine
+kind-e2e: kind-up kind-deploy e2e e2e-apply ## Full end-to-end run from an empty machine

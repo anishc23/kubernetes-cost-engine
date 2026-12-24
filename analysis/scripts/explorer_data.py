@@ -20,6 +20,22 @@ GRID = [round(1 + 0.05 * i, 2) for i in range(41)]  # margins 1.00 to 3.00
 R = lambda v: None if v is None or not np.isfinite(v) else round(float(v), 4)
 
 
+TITLES = {
+    "H1": "a reliability constraint reverses the strategy ranking",
+    "H2": "a margin cannot rescue a statistic that misses the event",
+    "H3": "the observed maximum is not an upper bound",
+    "H4": "burstiness above 20 marks where p99 × 1.25 fails",
+    "H5": "the shipped default is reliable",
+    "H6": "CPU and memory fail on different containers",
+    "H7": "longer history is more reliable",
+    "H8a": "a calibrated margin holds for other services",
+    "H8b": "a calibrated margin holds later in time",
+    "H8c": "a calibrated margin does not transfer between clusters",
+    "H9": "VPA saves more and fails more than the default",
+    "H10": "summing over replicas oversizes requests",
+}
+
+
 def synthetic() -> dict:
     """Per class, statistic and margin: median saving and the share of runs that
     met the constraint, one resource at a time."""
@@ -63,6 +79,7 @@ def main():
         "margins": GRID,
         "traces": {ds: trace(ds) for ds in traces.DATASETS},
         "synthetic": synthetic(),
+        "titles": TITLES,
         "hypotheses": hyp.to_dict("records"),
     }
     OUT.write_text(json.dumps(data, separators=(",", ":")) + "\n")
