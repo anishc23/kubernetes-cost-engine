@@ -44,7 +44,7 @@ status; `make status` regenerates it.
 >   finding that snapshots kept raw samples alive; benchmarked cycles of 10,000.
 > - Benchmarked the production queries against a real Prometheus, which showed that
 >   recording rules give 2x rather than the assumed order of magnitude.
-> - Audited the code against its documentation and fixed nine defects, including one that
+> - Audited the code against its documentation and fixed eleven defects, including one that
 >   sized N-replica workloads at N times their need.
 
 **Short:**
@@ -78,7 +78,7 @@ status; `make status` regenerates it.
 | Two of five findings did not transfer | README table; H1, H3, H4, H6, H7 in `research/external_validation.md` |
 | Twice the average demand | `research/live.md`; one synthetic service on one machine |
 | 662 MB to 3 MB, 10,000 workloads, 2x from recording rules | `docs/performance.md` |
-| Nine defects | `docs/audit.md` |
+| Eleven defects | `docs/audit.md` |
 
 **Do not claim:** savings in money, results from a live production cluster, a novel
 algorithm, that conformal right-sizing is new, or that this is better than VPA. The

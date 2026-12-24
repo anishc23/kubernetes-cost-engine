@@ -36,8 +36,8 @@ separation is what keeps the experimental baselines honest.
 
 ## What I discovered
 
-Six findings, listed in `career/project-summary.md` and documented with evidence in
-`research/results.md`. The three I consider most valuable:
+The findings are documented with evidence in `research/results.md` and
+`research/external_validation.md`. The three I consider most valuable:
 
 1. That a reliability constraint *reverses* the strategy ranking — which means
    savings-only evaluation is not conservative, it is wrong.
