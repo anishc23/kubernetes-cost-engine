@@ -92,7 +92,7 @@ Details, intervals and limits: [external_validation.md](research/external_valida
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   k8s[Kubernetes API] -- "requests, OOM evidence" --> engine
   prom[Prometheus] -- "usage history" --> engine
   lab["Simulator and<br>production traces"] -- "usage history" --> engine

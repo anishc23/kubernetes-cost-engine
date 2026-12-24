@@ -132,7 +132,7 @@ was decided. It was a real flaw, not a flaky test, and is defect 10 in the audit
 
 ```bash
 make reproduce    # every synthetic experiment and table, compared with the published ones: 1 minute
-make kind-e2e     # cluster, Prometheus, demo workloads, optimizer, tests: about 25 minutes
+make kind-e2e     # cluster, Prometheus, demo workloads, optimizer, tests: about 20 minutes
 ```
 
 ```bash
