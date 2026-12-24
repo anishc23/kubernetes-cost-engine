@@ -51,6 +51,17 @@ def code():
             "tests": count("Test"), "benchmarks": count("Benchmark"), "fuzz": count("Fuzz")}
 
 
+def languages():
+    kinds = {".go": "Go", ".py": "Python", ".js": "JavaScript", ".html": "HTML", ".sh": "Shell"}
+    size = {}
+    for f in sh("git", "ls-files").splitlines():
+        kind = kinds.get(pathlib.Path(f).suffix)
+        if kind and (ROOT / f).exists():
+            size[kind] = size.get(kind, 0) + (ROOT / f).stat().st_size
+    total = sum(size.values())
+    return ", ".join(f"{k} {100 * v / total:.1f}%" for k, v in sorted(size.items(), key=lambda kv: -kv[1]))
+
+
 def coverage():
     out = sh("go", "test", "-cover", "./internal/...", "./pkg/...")
     return {m[1]: float(m[2]) for m in re.finditer(r"^ok\s+\S+/(\w+)\s.*coverage: ([\d.]+)% of", out, re.M)}
@@ -68,15 +79,16 @@ def github():
     repo = gh(f"repos/{REPO}")
     if not repo:
         return None
-    langs = gh(f"repos/{REPO}/languages", {})
-    total = sum(langs.values()) or 1
+    # GitHub caches its contributor counts and language statistics for hours, so
+    # authorship is read per commit and languages are measured locally.
+    commits = gh(f"repos/{REPO}/commits?per_page=100", [])
     runs = gh(f"repos/{REPO}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=1", {}).get("workflow_runs", [])
     release = gh(f"repos/{REPO}/releases/latest")
     return {
         "description": repo["description"], "topics": repo["topics"], "visibility": repo["visibility"],
         "licence": (repo.get("license") or {}).get("name", "none"), "homepage": repo.get("homepage"),
-        "contributors": [(c["login"], c["contributions"]) for c in gh(f"repos/{REPO}/contributors", [])],
-        "languages": ", ".join(f"{k} {100 * v / total:.1f}%" for k, v in list(langs.items())[:4]),
+        "contributors": sorted({(c["author"] or {}).get("login", c["commit"]["author"]["name"]) for c in commits}
+                               | {c["login"] for c in gh(f"repos/{REPO}/contributors", [])}),
         "ci": f"{runs[0]['conclusion']} on {runs[0]['head_sha'][:7]} ({runs[0]['updated_at'][:10]})" if runs else "no completed run",
         "release": release and f"{release['tag_name']} ({release['published_at'][:10]}), {len(release['assets'])} files",
     }
@@ -177,7 +189,7 @@ def build():
           Paragraph("Capacity saved by each statistic once its margin (in brackets) is set to a 5% failure rate. Held-out services.", small)])]
 
     if g:
-        who = ", ".join(f"{a} ({k})" for a, k in g["contributors"])
+        who = ", ".join(g["contributors"])
         s += section("3. GitHub status", facts([
             ("Repository", f"{REPO}, {g['visibility']}, {g['licence']}"),
             ("Description", g["description"]),
@@ -185,7 +197,7 @@ def build():
             ("CI", f"Latest completed run on main: {g['ci']}. Jobs: build, race detector and fuzzing; vulnerability scan; VPA baseline check; Helm chart; experiment pipeline; end-to-end on kind including apply mode."),
             ("Release", g["release"] or "none yet"),
             ("Published", "Container image and Helm chart on ghcr.io (amd64 and arm64, scanned, SBOM, keyless signature); results explorer on GitHub Pages"),
-            ("Languages", g["languages"]),
+            ("Languages", languages()),
             ("Topics", ", ".join(g["topics"])),
         ]))
 
