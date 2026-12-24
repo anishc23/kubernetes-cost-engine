@@ -108,12 +108,12 @@ fail = lambda r: pct(r.fail_lo) if r.fail_hi - r.fail_lo < 2e-3 else f"{pct(r.fa
 
 INK, RULE, SHADE = colors.HexColor("#1f4e79"), colors.HexColor("#c9d3de"), colors.HexColor("#eef2f6")
 WIDTH = A4[0] - 32 * mm
-body = ParagraphStyle("body", fontName="Helvetica", fontSize=8.4, leading=10.8)
+body = ParagraphStyle("body", fontName="Helvetica", fontSize=8.2, leading=10.2)
 small = ParagraphStyle("small", parent=body, fontSize=7.7, leading=10, textColor=colors.HexColor("#555555"))
-cell = ParagraphStyle("cell", parent=body, fontSize=7.8, leading=9.7)
+cell = ParagraphStyle("cell", parent=body, fontSize=7.6, leading=9.2)
 bold = ParagraphStyle("bold", parent=cell, fontName="Helvetica-Bold")
 h1 = ParagraphStyle("h1", parent=body, fontName="Helvetica-Bold", fontSize=16, leading=19, textColor=INK)
-h2 = ParagraphStyle("h2", parent=body, fontName="Helvetica-Bold", fontSize=10.8, leading=13.5, textColor=INK, spaceBefore=6, spaceAfter=2)
+h2 = ParagraphStyle("h2", parent=body, fontName="Helvetica-Bold", fontSize=10.8, leading=13.5, textColor=INK, spaceBefore=4, spaceAfter=2)
 h3 = ParagraphStyle("h3", parent=body, fontName="Helvetica-Bold", fontSize=8.9, spaceBefore=5, spaceAfter=1)
 item = ParagraphStyle("item", parent=body, leftIndent=9, spaceAfter=1.6)
 
@@ -122,7 +122,7 @@ def table(rows, widths, header=True, label=False):
     data = [[Paragraph(str(c), bold if (header and i == 0) or (label and j == 0) else cell) for j, c in enumerate(r)] for i, r in enumerate(rows)]
     t = Table(data, colWidths=[w * WIDTH for w in widths], repeatRows=int(header))
     style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, RULE),
-             ("TOPPADDING", (0, 0), (-1, -1), 2.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.4),
+             ("TOPPADDING", (0, 0), (-1, -1), 1.6), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8),
              ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]
     if header:
         style.append(("BACKGROUND", (0, 0), (-1, 0), SHADE))
