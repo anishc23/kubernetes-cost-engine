@@ -71,6 +71,13 @@ type Workload struct {
 	Containers []Container                `json:"containers"`
 	Evidence   map[string]RestartEvidence `json:"evidence,omitempty"`
 
+	// ResourceVersion is the object version the analysis was based on, used to
+	// refuse a write if the workload has changed since.
+	ResourceVersion string `json:"-"`
+	// LastApplied is when this optimizer last changed the workload, if ever. It
+	// is stored on the object, so a restart does not forget it.
+	LastApplied *time.Time `json:"last_applied,omitempty"`
+
 	// WorkloadClass is the ground-truth generator class in research mode, and
 	// empty in production unless a classifier has labelled it. It is recorded
 	// so that results can be broken down by workload behaviour (RQ4).

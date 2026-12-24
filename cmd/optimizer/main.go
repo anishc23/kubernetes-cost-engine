@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/anishc23/k8s-cost-optimizer/internal/api"
+	"github.com/anishc23/k8s-cost-optimizer/internal/apply"
 	"github.com/anishc23/k8s-cost-optimizer/internal/config"
 	"github.com/anishc23/k8s-cost-optimizer/internal/cost"
 	"github.com/anishc23/k8s-cost-optimizer/internal/kube"
@@ -103,7 +104,8 @@ func run() error {
 		// Applying recommendations mutates production workloads and restarts
 		// their pods. It is opt-in, and when it is on the operator should see
 		// that in the logs without having to go looking.
-		log.Warn("apply mode is ENABLED: recommendations will be written back to the cluster, restarting pods",
+		log.Warn("apply mode is ENABLED: recommendations will be written to workloads labelled "+
+			apply.OptInLabel+"="+apply.OptInValue+", restarting their pods",
 			"max_decrease_fraction", cfg.Analysis.ApplyMaxDecreaseFraction)
 	}
 
@@ -147,8 +149,15 @@ func run() error {
 		return fmt.Errorf("prometheus: %w", err)
 	}
 
-	svc := api.NewService(discoverer, promClient, engine, estimator,
-		api.Options{Concurrency: cfg.Analysis.Concurrency, QueryStep: cfg.Prometheus.Step.D()}, log, m)
+	opts := api.Options{Concurrency: cfg.Analysis.Concurrency, QueryStep: cfg.Prometheus.Step.D()}
+	if cfg.Analysis.Apply {
+		opts.Applier = apply.New(discoverer, apply.Options{
+			MaxDecreaseFraction: cfg.Analysis.ApplyMaxDecreaseFraction,
+			MaxPerCycle:         cfg.Analysis.ApplyMaxPerCycle,
+			Cooldown:            cfg.Analysis.ApplyCooldown.D(),
+		}, log, m)
+	}
+	svc := api.NewService(discoverer, promClient, engine, estimator, opts, log, m)
 
 	server := api.NewServer(svc, log, m, []api.NamedCheck{
 		{Name: "prometheus", Check: promClient.Healthy},

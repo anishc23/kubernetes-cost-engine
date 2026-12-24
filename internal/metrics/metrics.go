@@ -37,6 +37,9 @@ type Metrics struct {
 	// not that the workloads changed.
 	GatesFired *prometheus.CounterVec
 
+	// ApplyOutcomes counts what apply mode did with each opted-in workload.
+	ApplyOutcomes *prometheus.CounterVec
+
 	EstimatedMonthlyCost    prometheus.Gauge
 	EstimatedMonthlySavings prometheus.Gauge
 
@@ -105,6 +108,10 @@ func New() *Metrics {
 			Name: "optimizer_gates_fired_total",
 			Help: "Safety gates that modified or blocked a recommendation, by gate and resource.",
 		}, []string{"gate", "resource"}),
+		ApplyOutcomes: f.NewCounterVec(prometheus.CounterOpts{
+			Name: "optimizer_apply_outcomes_total",
+			Help: "Opted-in workloads processed by apply mode, by result (applied, skipped, failed).",
+		}, []string{"result"}),
 		EstimatedMonthlyCost: f.NewGauge(prometheus.GaugeOpts{
 			Name: "optimizer_estimated_monthly_cost_usd",
 			Help: "Allocation-based monthly cost of current requests across analysed workloads.",

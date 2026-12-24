@@ -18,11 +18,14 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/anishc23/k8s-cost-optimizer/internal/apply"
 	"github.com/anishc23/k8s-cost-optimizer/internal/metrics"
 	"github.com/anishc23/k8s-cost-optimizer/internal/model"
 	"github.com/anishc23/k8s-cost-optimizer/pkg/quantity"
@@ -202,7 +205,7 @@ func (c *Client) discoverNamespace(ctx context.Context, ns string) ([]model.Work
 		d := &deployments.Items[i]
 		out = append(out, c.fromPodTemplate(
 			ns, d.Name, model.KindDeployment, replicasOf(d.Spec.Replicas),
-			d.Labels, d.Spec.Template, evidence))
+			d.ObjectMeta, d.Spec.Template, evidence))
 	}
 
 	statefulSets, err := c.cs.AppsV1().StatefulSets(ns).List(ctx, opts)
@@ -213,7 +216,7 @@ func (c *Client) discoverNamespace(ctx context.Context, ns string) ([]model.Work
 		s := &statefulSets.Items[i]
 		out = append(out, c.fromPodTemplate(
 			ns, s.Name, model.KindStatefulSet, replicasOf(s.Spec.Replicas),
-			s.Labels, s.Spec.Template, evidence))
+			s.ObjectMeta, s.Spec.Template, evidence))
 	}
 
 	if c.opts.IncludeDaemonSets {
@@ -227,7 +230,7 @@ func (c *Client) discoverNamespace(ctx context.Context, ns string) ([]model.Work
 			// on, which is the number that determines its cost.
 			out = append(out, c.fromPodTemplate(
 				ns, d.Name, model.KindDaemonSet, d.Status.DesiredNumberScheduled,
-				d.Labels, d.Spec.Template, evidence))
+				d.ObjectMeta, d.Spec.Template, evidence))
 		}
 	}
 
@@ -241,7 +244,7 @@ func (c *Client) discoverNamespace(ctx context.Context, ns string) ([]model.Work
 			cj := &cronJobs.Items[i]
 			out = append(out, c.fromPodTemplate(
 				ns, cj.Name, model.KindCronJob, 1,
-				cj.Labels, cj.Spec.JobTemplate.Spec.Template, evidence))
+				cj.ObjectMeta, cj.Spec.JobTemplate.Spec.Template, evidence))
 		}
 	}
 	return out, nil
@@ -259,12 +262,16 @@ func replicasOf(r *int32) int32 {
 // resources and the reliability evidence gathered from its running pods.
 func (c *Client) fromPodTemplate(
 	ns, name string, kind model.WorkloadKind, replicas int32,
-	labels map[string]string, tpl corev1.PodTemplateSpec,
+	meta metav1.ObjectMeta, tpl corev1.PodTemplateSpec,
 	evidence map[string]map[string]model.RestartEvidence,
 ) model.Workload {
 	w := model.Workload{
-		Namespace: ns, Name: name, Kind: kind, Replicas: replicas, Labels: labels,
-		Evidence: map[string]model.RestartEvidence{},
+		Namespace: ns, Name: name, Kind: kind, Replicas: replicas, Labels: meta.Labels,
+		ResourceVersion: meta.ResourceVersion,
+		Evidence:        map[string]model.RestartEvidence{},
+	}
+	if t, err := time.Parse(time.RFC3339, meta.Annotations[lastAppliedAnnotation]); err == nil {
+		w.LastApplied = &t
 	}
 	// Init containers are excluded: their requests affect scheduling (the pod's
 	// effective request is the maximum of the init and sum of app requests) but
@@ -412,33 +419,40 @@ func PodRegexFor(w model.Workload) string {
 	}
 }
 
-// ApplyRecommendation patches a workload's resource requests.
+// Patch writes a recommendation's requests to its workload.
 //
-// This is the only function in the project that writes to the cluster. It is
-// never called unless the operator has explicitly enabled --apply, and it patches
+// This is the only function in the project that writes to the cluster. It patches
 // requests only, never limits: changing a memory limit is the single most
-// dangerous edit this tool could make, and there is no evidence in the usage
-// series that would justify doing it automatically.
-func (c *Client) ApplyRecommendation(ctx context.Context, rec model.WorkloadRecommendation) error {
-	patch, err := buildResourcePatch(rec)
+// dangerous edit this tool could make, and nothing in a usage series would justify
+// doing it automatically. Which recommendations reach it is decided by
+// internal/apply.
+//
+// The patch carries the resourceVersion that was analysed, so the API server
+// rejects it if anyone has edited the workload in the meantime.
+func (c *Client) Patch(ctx context.Context, w model.Workload, rec model.WorkloadRecommendation, dryRun bool) error {
+	patch, err := buildResourcePatch(w, rec, time.Now())
 	if err != nil {
 		return err
 	}
 	if patch == nil {
 		return nil // nothing actionable
 	}
+	opts := metav1.PatchOptions{FieldManager: "k8s-cost-optimizer"}
+	if dryRun {
+		opts.DryRun = []string{metav1.DryRunAll}
+	}
 	switch rec.Kind {
 	case model.KindDeployment:
-		_, err = c.cs.AppsV1().Deployments(rec.Namespace).Patch(
-			ctx, rec.Name, types_StrategicMergePatchType, patch, metav1.PatchOptions{})
+		_, err = c.cs.AppsV1().Deployments(rec.Namespace).Patch(ctx, rec.Name, types.StrategicMergePatchType, patch, opts)
 	case model.KindStatefulSet:
-		_, err = c.cs.AppsV1().StatefulSets(rec.Namespace).Patch(
-			ctx, rec.Name, types_StrategicMergePatchType, patch, metav1.PatchOptions{})
+		_, err = c.cs.AppsV1().StatefulSets(rec.Namespace).Patch(ctx, rec.Name, types.StrategicMergePatchType, patch, opts)
 	case model.KindDaemonSet:
-		_, err = c.cs.AppsV1().DaemonSets(rec.Namespace).Patch(
-			ctx, rec.Name, types_StrategicMergePatchType, patch, metav1.PatchOptions{})
+		_, err = c.cs.AppsV1().DaemonSets(rec.Namespace).Patch(ctx, rec.Name, types.StrategicMergePatchType, patch, opts)
 	default:
 		return fmt.Errorf("applying recommendations to %s is not supported", rec.Kind)
+	}
+	if apierrors.IsConflict(err) {
+		return apply.ErrConflict
 	}
 	if err != nil {
 		if c.metrics != nil {
@@ -446,8 +460,6 @@ func (c *Client) ApplyRecommendation(ctx context.Context, rec model.WorkloadReco
 		}
 		return fmt.Errorf("patch %s %s/%s: %w", rec.Kind, rec.Namespace, rec.Name, err)
 	}
-	c.log.Info("applied recommendation",
-		"kind", rec.Kind, "namespace", rec.Namespace, "name", rec.Name)
 	return nil
 }
 
@@ -462,7 +474,10 @@ func (c *Client) Healthy(ctx context.Context) error {
 	return nil
 }
 
-var _ Discoverer = (*Client)(nil)
+var (
+	_ Discoverer    = (*Client)(nil)
+	_ apply.Patcher = (*Client)(nil)
+)
 
 // Unused import guard for batchv1/appsv1 referenced only through the clientset.
 var (

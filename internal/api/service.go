@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/anishc23/k8s-cost-optimizer/internal/apply"
 	"github.com/anishc23/k8s-cost-optimizer/internal/cost"
 	"github.com/anishc23/k8s-cost-optimizer/internal/kube"
 	"github.com/anishc23/k8s-cost-optimizer/internal/metrics"
@@ -36,6 +37,7 @@ type Service struct {
 	concurrency int
 	// queryStep is the resolution requested from Prometheus.
 	queryStep time.Duration
+	applier   *apply.Controller
 
 	mu       sync.RWMutex
 	snapshot Snapshot
@@ -71,6 +73,9 @@ type WorkloadError struct {
 type Options struct {
 	Concurrency int
 	QueryStep   time.Duration
+	// Applier, when set, writes eligible recommendations back to the cluster
+	// after each cycle. Nil means recommendation-only.
+	Applier *apply.Controller
 }
 
 // NewService builds the analysis service.
@@ -88,6 +93,7 @@ func NewService(
 		discoverer: d, source: s, engine: e, estimator: est,
 		log: log, metrics: m,
 		concurrency: opts.Concurrency, queryStep: opts.QueryStep,
+		applier: opts.Applier,
 	}
 }
 
@@ -141,6 +147,18 @@ func (s *Service) Analyze(ctx context.Context) error {
 
 	recs, errs := s.analyzeAll(ctx, workloads)
 
+	// When nothing could be analysed the fault is in the metrics backend, not in
+	// the workloads. Publishing would replace a good snapshot with one that
+	// describes an empty cluster, so the old one is kept and the staleness metric
+	// is left to surface the outage.
+	if len(recs) == 0 && len(errs) > 0 && s.Snapshot().Ready {
+		if s.metrics != nil {
+			s.metrics.AnalysisErrors.Inc()
+		}
+		return fmt.Errorf("all %d workloads failed, keeping the previous snapshot: %s: %s",
+			len(errs), errs[0].Workload, errs[0].Error)
+	}
+
 	// Deterministic ordering makes the API output stable across cycles, which
 	// matters for anything that diffs it and for dashboards that would otherwise
 	// reshuffle on every refresh.
@@ -172,6 +190,10 @@ func (s *Service) Analyze(ctx context.Context) error {
 		"current_monthly_usd", summary.CurrentMonthlyUSD,
 		"savings_monthly_usd", summary.MonthlySavingsUSD,
 		"duration", time.Since(start).String())
+
+	if s.applier != nil {
+		s.applier.Run(ctx, workloads, recs)
+	}
 	return nil
 }
 
@@ -194,6 +216,11 @@ func (s *Service) analyzeAll(ctx context.Context, workloads []model.Workload) ([
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			w := workloads[i]
+			// The series are attached to a private copy of the containers so they
+			// become garbage when this iteration ends. Writing them into the
+			// shared slice would keep every series of every workload alive in the
+			// snapshot until the next cycle.
+			w.Containers = append([]model.Container(nil), w.Containers...)
 			results[i].key = w.Key()
 			filled, err := s.collect(ctx, w)
 			if err != nil {

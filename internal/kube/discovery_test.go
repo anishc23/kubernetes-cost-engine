@@ -360,7 +360,7 @@ func TestPatchOmitsBlockedAndUnknownDecisions(t *testing.T) {
 			Memory:    model.ResourceRecommendation{Decision: model.DecisionBlocked, Target: 4e9},
 		}},
 	}
-	b, err := buildResourcePatch(rec)
+	b, err := buildResourcePatch(model.Workload{}, rec, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestPatchIsNilWhenNothingActionable(t *testing.T) {
 			Memory:    model.ResourceRecommendation{Decision: model.DecisionInsufficientData},
 		}},
 	}
-	b, err := buildResourcePatch(rec)
+	b, err := buildResourcePatch(model.Workload{}, rec, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestPatchNeverTouchesLimits(t *testing.T) {
 			Memory:    model.ResourceRecommendation{Decision: model.DecisionDecrease, Target: float64(model.BytesPerGi)},
 		}},
 	}
-	b, _ := buildResourcePatch(rec)
+	b, _ := buildResourcePatch(model.Workload{}, rec, time.Now())
 	if contains(string(b), "limits") {
 		t.Errorf("patch must not contain limits: %s", b)
 	}
@@ -413,7 +413,7 @@ func TestPatchNeverTouchesLimits(t *testing.T) {
 	}
 }
 
-func TestApplyRecommendationPatchesDeployment(t *testing.T) {
+func TestPatchChangesDeploymentRequests(t *testing.T) {
 	cs := fake.NewSimpleClientset(
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "app"}},
 		deployment("app", "api", 1, "2", "4Gi"),
@@ -427,7 +427,7 @@ func TestApplyRecommendationPatchesDeployment(t *testing.T) {
 			Memory:    model.ResourceRecommendation{Decision: model.DecisionDecrease, Target: float64(model.BytesPerGi)},
 		}},
 	}
-	if err := c.ApplyRecommendation(context.Background(), rec); err != nil {
+	if err := c.Patch(context.Background(), model.Workload{}, rec, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := cs.AppsV1().Deployments("app").Get(context.Background(), "api", metav1.GetOptions{})
@@ -453,7 +453,7 @@ func TestApplyRejectsUnsupportedKind(t *testing.T) {
 			CPU:       model.ResourceRecommendation{Decision: model.DecisionDecrease, Target: 500},
 		}},
 	}
-	if err := c.ApplyRecommendation(context.Background(), rec); err == nil {
+	if err := c.Patch(context.Background(), model.Workload{}, rec, false); err == nil {
 		t.Error("expected an error for an unsupported workload kind")
 	}
 }

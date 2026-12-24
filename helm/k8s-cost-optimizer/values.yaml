@@ -136,6 +136,11 @@ analysis:
   # one step. A 95% cut may be correct; applying it unattended is not a risk the
   # tool should take on an operator's behalf.
   applyMaxDecreaseFraction: 0.5
+  # A workload is only ever changed if it carries the label
+  # cost-optimizer.io/apply=enabled. These two bound how fast labelled workloads
+  # are changed: how many per cycle, and how long each is then left alone.
+  applyMaxPerCycle: 5
+  applyCooldown: 24h
 
 resources:
   requests:

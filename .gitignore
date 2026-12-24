@@ -37,3 +37,6 @@ experiments/results/*.csv
 .idea/
 .vscode/
 *.swp
+
+# Public production traces (tens of GB; fetched by scripts/fetch-traces.sh)
+/data/

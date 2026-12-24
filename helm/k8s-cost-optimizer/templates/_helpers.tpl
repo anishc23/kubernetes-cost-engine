@@ -58,6 +58,9 @@ they did not intend.
 {{- if and .Values.analysis.apply (not .Values.rbac.allowApply) }}
 {{- fail "analysis.apply=true requires rbac.allowApply=true. Granting write permission is deliberately a separate decision from enabling mutation; set both only after reading docs/security.md." }}
 {{- end }}
+{{- if and .Values.analysis.apply (gt (int .Values.replicaCount) 1) }}
+{{- fail "analysis.apply=true requires replicaCount=1: replicas analyse independently and would each apply their own per-cycle limit." }}
+{{- end }}
 {{- if lt (float64 .Values.policy.cpuSafetyFactor) 1.0 }}
 {{- fail (printf "policy.cpuSafetyFactor=%v is below 1.0, which would recommend less than the statistic identified as the safe envelope" .Values.policy.cpuSafetyFactor) }}
 {{- end }}

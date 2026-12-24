@@ -88,6 +88,14 @@ func TestApplyModeRequiresBothSettings(t *testing.T) {
 	}
 }
 
+func TestApplyModeRequiresASingleReplica(t *testing.T) {
+	requireHelm(t)
+	out, err := render(t, "--set", "analysis.apply=true", "--set", "rbac.allowApply=true", "--set", "replicaCount=2")
+	if err == nil || !strings.Contains(out, "replicaCount") {
+		t.Errorf("two writers should be refused with a reason; err=%v", err)
+	}
+}
+
 // Even in apply mode, the optimizer must never be able to delete a workload. It
 // has no reason to, and withholding the verb means a bug cannot escalate into
 // deleting one.

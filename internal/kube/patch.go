@@ -3,17 +3,20 @@ package kube
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/anishc23/k8s-cost-optimizer/internal/model"
 	"github.com/anishc23/k8s-cost-optimizer/pkg/quantity"
 )
 
-// types_StrategicMergePatchType is aliased so discovery.go reads without an
-// import of k8s.io/apimachinery/pkg/types in two places.
-const types_StrategicMergePatchType = types.StrategicMergePatchType
+// Annotations recorded on a workload when it is changed. The first drives the
+// cooldown; the second names the configuration that made the change.
+const (
+	lastAppliedAnnotation = "cost-optimizer.io/last-applied"
+	policyIDAnnotation    = "cost-optimizer.io/policy-id"
+)
 
 // buildResourcePatch produces a strategic-merge patch setting resource requests
 // on the containers with actionable recommendations.
@@ -26,7 +29,7 @@ const types_StrategicMergePatchType = types.StrategicMergePatchType
 // Limits are deliberately left untouched. A memory limit change alters when the
 // kernel kills the process, and nothing in a usage series justifies making that
 // change without a human deciding it.
-func buildResourcePatch(rec model.WorkloadRecommendation) ([]byte, error) {
+func buildResourcePatch(w model.Workload, rec model.WorkloadRecommendation, now time.Time) ([]byte, error) {
 	type resources struct {
 		Requests map[string]string `json:"requests,omitempty"`
 	}
@@ -53,7 +56,17 @@ func buildResourcePatch(rec model.WorkloadRecommendation) ([]byte, error) {
 		return nil, nil
 	}
 
+	metadata := map[string]any{
+		"annotations": map[string]string{
+			lastAppliedAnnotation: now.UTC().Format(time.RFC3339),
+			policyIDAnnotation:    rec.PolicyID,
+		},
+	}
+	if w.ResourceVersion != "" {
+		metadata["resourceVersion"] = w.ResourceVersion
+	}
 	patch := map[string]any{
+		"metadata": metadata,
 		"spec": map[string]any{
 			"template": map[string]any{
 				"spec": map[string]any{

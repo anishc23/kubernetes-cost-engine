@@ -12,7 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,9 +50,8 @@ type Source interface {
 type Query struct {
 	Namespace string
 	// Pod is a regex matching the pods of one workload. Queries are issued per
-	// workload rather than per pod so that the engine sees the aggregate
-	// behaviour of the replica set, which is what a single shared request must
-	// accommodate.
+	// workload rather than per pod, and return the envelope over its pods: the
+	// one request all replicas share must accommodate the busiest of them.
 	PodRegex  string
 	Container string
 	Window    time.Duration
@@ -80,6 +81,8 @@ type Client struct {
 	cfg     Config
 	log     *slog.Logger
 	metrics *metrics.Metrics
+
+	retryBackoff time.Duration
 }
 
 // NewClient constructs a Prometheus client.
@@ -108,7 +111,7 @@ func NewClient(cfg Config, log *slog.Logger, m *metrics.Metrics) (*Client, error
 	if err != nil {
 		return nil, fmt.Errorf("create prometheus client: %w", err)
 	}
-	return &Client{api: promv1.NewAPI(c), cfg: cfg, log: log, metrics: m}, nil
+	return &Client{api: promv1.NewAPI(c), cfg: cfg, log: log, metrics: m, retryBackoff: 500 * time.Millisecond}, nil
 }
 
 // CPU usage query.
@@ -129,7 +132,15 @@ func NewClient(cfg Config, log *slog.Logger, m *metrics.Metrics) (*Client, error
 //
 // The empty-container-name exclusion removes the pod-level cgroup summary
 // series, which would otherwise double-count every container's usage.
-const cpuQueryTemplate = `sum(rate(container_cpu_usage_seconds_total{namespace="%s",pod=~"%s",container="%s",container!="",container!="POD"}[%s])) * 1000`
+//
+// The outer max() is over pods. A request applies to each pod separately, so the
+// series that must fit inside it is one replica's usage, not the workload's
+// total. Taking the busiest pod at each instant is conservative (its p99 is at
+// least the p99 of any single pod) and returns one series however many replicas
+// there are. An earlier version summed over pods, which sized an N-replica
+// workload at roughly N times its need; research/external_validation.md measures
+// the difference on production traces.
+const cpuQueryTemplate = `max(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=%s,pod=~%s,container=%s,container!="",container!="POD"}[%s]))) * 1000`
 
 // Memory usage query.
 //
@@ -138,17 +149,27 @@ const cpuQueryTemplate = `sum(rate(container_cpu_usage_seconds_total{namespace="
 // page cache, and it is the working set that the kernel OOM killer compares
 // against the limit. Sizing against usage_bytes would systematically
 // over-provision every container that reads files, since its page cache would be
-// counted as demand that must be reserved.
-const memoryQueryTemplate = `sum(container_memory_working_set_bytes{namespace="%s",pod=~"%s",container="%s",container!="",container!="POD"})`
+// counted as demand that must be reserved. As for CPU, the maximum is over pods.
+const memoryQueryTemplate = `max(container_memory_working_set_bytes{namespace=%s,pod=~%s,container=%s,container!="",container!="POD"})`
 
-// Throttling ratio: throttled periods over elapsed periods.
-const throttleQueryTemplate = `sum(rate(container_cpu_cfs_throttled_periods_total{namespace="%s",pod=~"%s",container="%s"}[%s])) / clamp_min(sum(rate(container_cpu_cfs_periods_total{namespace="%s",pod=~"%s",container="%s"}[%s])), 1)`
+// Throttling ratio: throttled periods over elapsed periods. The denominator is
+// not clamped: an idle container yields 0/0 = NaN, which rangeQuery drops, while
+// clamping would understate throttling below one period per second.
+const throttleQueryTemplate = `sum(rate(container_cpu_cfs_throttled_periods_total{namespace=%s,pod=~%s,container=%s}[%s])) / sum(rate(container_cpu_cfs_periods_total{namespace=%s,pod=~%s,container=%s}[%s]))`
+
+// selectors renders the query's label values as PromQL string literals. PromQL
+// uses Go's escaping rules, and the pod regex contains backslashes whenever a
+// workload name contains a dot.
+func (q Query) selectors() (namespace, pod, container string) {
+	return strconv.Quote(q.Namespace), strconv.Quote(q.PodRegex), strconv.Quote(q.Container)
+}
 
 // CPUUsage retrieves the CPU usage series in millicores.
 func (c *Client) CPUUsage(ctx context.Context, q Query) (dm.Series, error) {
 	step := c.step(q)
 	rateWindow := 4 * step
-	query := fmt.Sprintf(cpuQueryTemplate, q.Namespace, q.PodRegex, q.Container, promDuration(rateWindow))
+	ns, pod, container := q.selectors()
+	query := fmt.Sprintf(cpuQueryTemplate, ns, pod, container, promDuration(rateWindow))
 	samples, err := c.rangeQuery(ctx, "cpu", query, q, step)
 	if err != nil {
 		return dm.Series{}, err
@@ -159,7 +180,8 @@ func (c *Client) CPUUsage(ctx context.Context, q Query) (dm.Series, error) {
 // MemoryUsage retrieves the working-set series in bytes.
 func (c *Client) MemoryUsage(ctx context.Context, q Query) (dm.Series, error) {
 	step := c.step(q)
-	query := fmt.Sprintf(memoryQueryTemplate, q.Namespace, q.PodRegex, q.Container)
+	ns, pod, container := q.selectors()
+	query := fmt.Sprintf(memoryQueryTemplate, ns, pod, container)
 	samples, err := c.rangeQuery(ctx, "memory", query, q, step)
 	if err != nil {
 		return dm.Series{}, err
@@ -176,9 +198,10 @@ func (c *Client) MemoryUsage(ctx context.Context, q Query) (dm.Series, error) {
 func (c *Client) Throttling(ctx context.Context, q Query) (float64, bool, error) {
 	step := c.step(q)
 	rateWindow := 4 * step
+	ns, pod, container := q.selectors()
 	query := fmt.Sprintf(throttleQueryTemplate,
-		q.Namespace, q.PodRegex, q.Container, promDuration(rateWindow),
-		q.Namespace, q.PodRegex, q.Container, promDuration(rateWindow))
+		ns, pod, container, promDuration(rateWindow),
+		ns, pod, container, promDuration(rateWindow))
 	samples, err := c.rangeQuery(ctx, "throttling", query, q, step)
 	if err != nil {
 		return 0, false, err
@@ -222,19 +245,8 @@ func (c *Client) rangeQuery(ctx context.Context, kind, query string, q Query, st
 	}
 	r := promv1.Range{Start: end.Add(-q.Window), End: end, Step: step}
 
-	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
-	defer cancel()
-
-	start := time.Now()
-	value, warnings, err := c.api.QueryRange(ctx, query, r)
-	elapsed := time.Since(start)
-	if c.metrics != nil {
-		c.metrics.PromQueryDuration.WithLabelValues(kind).Observe(elapsed.Seconds())
-	}
+	value, warnings, err := c.queryRange(ctx, kind, query, r)
 	if err != nil {
-		if c.metrics != nil {
-			c.metrics.PromQueryErrors.WithLabelValues(kind, classifyError(err)).Inc()
-		}
 		return nil, fmt.Errorf("prometheus range query (%s): %w", kind, err)
 	}
 	if len(warnings) > 0 {
@@ -283,6 +295,51 @@ func (c *Client) rangeQuery(ctx context.Context, kind, query string, q Query, st
 	return samples, nil
 }
 
+// maxAttempts bounds retries of one query.
+const maxAttempts = 3
+
+// queryRange issues the query, retrying failures that a short wait can resolve.
+//
+// Timeouts are not retried. A query that timed out is usually one Prometheus
+// could not afford, and repeating it adds load exactly when the server is
+// struggling; the next analysis cycle is the retry.
+func (c *Client) queryRange(ctx context.Context, kind, query string, r promv1.Range) (model.Value, promv1.Warnings, error) {
+	backoff := c.retryBackoff
+	for attempt := 1; ; attempt++ {
+		qctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
+		start := time.Now()
+		value, warnings, err := c.api.QueryRange(qctx, query, r)
+		cancel()
+		if c.metrics != nil {
+			c.metrics.PromQueryDuration.WithLabelValues(kind).Observe(time.Since(start).Seconds())
+		}
+		if err == nil {
+			return value, warnings, nil
+		}
+		reason := classifyError(err)
+		if c.metrics != nil {
+			c.metrics.PromQueryErrors.WithLabelValues(kind, reason).Inc()
+		}
+		if attempt == maxAttempts || !retryable(reason) {
+			return nil, nil, err
+		}
+		// Full jitter, so that workers which failed together do not return
+		// together.
+		wait := time.NewTimer(rand.N(backoff) + 1)
+		select {
+		case <-ctx.Done():
+			wait.Stop()
+			return nil, nil, ctx.Err()
+		case <-wait.C:
+		}
+		backoff *= 2
+	}
+}
+
+func retryable(reason string) bool {
+	return reason == "unreachable" || reason == "rate_limited" || reason == "server_error"
+}
+
 func isNaN(f float64) bool { return f != f }
 
 // classifyError buckets errors for the error counter. The labels are kept
@@ -304,6 +361,8 @@ func classifyError(err error) string {
 		return "rate_limited"
 	case strings.Contains(s, "timeout"), strings.Contains(s, "deadline"):
 		return "timeout"
+	case strings.Contains(s, "server_error"), strings.Contains(s, "server error"):
+		return "server_error"
 	default:
 		return "other"
 	}

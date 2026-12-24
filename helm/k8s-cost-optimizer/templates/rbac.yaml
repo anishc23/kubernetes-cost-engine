@@ -34,8 +34,7 @@ rules:
 {{- if .Values.rbac.allowApply }}
   # Write access, granted only when rbac.allowApply is true.
   #
-  # `patch` and `update` on pod-template owners is enough to change resource
-  # requests, and patching a template restarts every pod in the workload. `delete`
+  # `patch` on pod-template owners is enough to change resource requests, and patching a template restarts every pod in the workload. `delete`
   # is deliberately NOT granted: the optimizer has no reason to remove a workload,
   # and withholding the verb means a bug cannot escalate into deleting one.
   - apiGroups: ["apps"]
@@ -43,7 +42,7 @@ rules:
       - deployments
       - statefulsets
       - daemonsets
-    verbs: ["patch", "update"]
+    verbs: ["patch"]
 {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

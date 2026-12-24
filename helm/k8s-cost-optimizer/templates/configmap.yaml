@@ -54,3 +54,5 @@ data:
       concurrency: {{ .Values.analysis.concurrency }}
       apply: {{ .Values.analysis.apply }}
       apply_max_decrease_fraction: {{ .Values.analysis.applyMaxDecreaseFraction }}
+      apply_max_per_cycle: {{ .Values.analysis.applyMaxPerCycle }}
+      apply_cooldown: {{ .Values.analysis.applyCooldown | quote }}

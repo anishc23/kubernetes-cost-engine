@@ -128,6 +128,10 @@ type AnalysisConfig struct {
 	// 95% may be correct, but applying it unattended is not a risk the tool
 	// should take on an operator's behalf without an explicit ceiling.
 	ApplyMaxDecreaseFraction float64 `json:"apply_max_decrease_fraction"`
+	// ApplyMaxPerCycle bounds how many workloads one cycle may change.
+	ApplyMaxPerCycle int `json:"apply_max_per_cycle"`
+	// ApplyCooldown is the minimum time between changes to the same workload.
+	ApplyCooldown humanize.Duration `json:"apply_cooldown"`
 }
 
 // Default returns the shipped configuration.
@@ -182,6 +186,8 @@ func Default() Config {
 			Concurrency:              8,
 			Apply:                    false,
 			ApplyMaxDecreaseFraction: 0.5,
+			ApplyMaxPerCycle:         5,
+			ApplyCooldown:            humanize.Duration(24 * time.Hour),
 		},
 	}
 }
@@ -227,6 +233,12 @@ func (c Config) Validate() error {
 	}
 	if c.Analysis.ApplyMaxDecreaseFraction < 0 || c.Analysis.ApplyMaxDecreaseFraction >= 1 {
 		problems = append(problems, "analysis.apply_max_decrease_fraction must be in [0,1)")
+	}
+	if c.Analysis.ApplyMaxPerCycle < 1 {
+		problems = append(problems, "analysis.apply_max_per_cycle must be at least 1")
+	}
+	if c.Analysis.ApplyCooldown.D() < 0 {
+		problems = append(problems, "analysis.apply_cooldown must not be negative")
 	}
 	if _, err := c.Policy.ToPolicy(); err != nil {
 		problems = append(problems, err.Error())
