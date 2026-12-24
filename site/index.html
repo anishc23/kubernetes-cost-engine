@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Right-sizing explorer</title>
+<meta name="description" content="How much can Kubernetes requests be cut before workloads fail? Explore the results of a study on synthetic and production workloads.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='2' y='8' width='3' height='6' fill='%23257de0'/><rect x='7' y='4' width='3' height='10' fill='%23257de0'/><path d='M1 3h14' stroke='%23dc3c3d' stroke-width='1.5'/></svg>">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f7f8; --surface: #ffffff; --ink: #191919; --ink-2: #5f6368; --line: #e3e5e8;
+  --accent: #257de0; --accent-soft: #cce3fd; --mute: #b9bec4; --bad: #dc3c3d; --good: #0a7d1a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111214; --surface: #191919; --ink: #efefef; --ink-2: #a3a6aa; --line: #303236;
+    --accent: #338ced; --accent-soft: #0e3d7e; --mute: #5a5e64; --bad: #eb6263; --good: #0aac23;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 64px; }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 10px; letter-spacing: -.01em; text-wrap: balance; }
+h2 { font-size: 1.15rem; margin: 44px 0 6px; }
+p { margin: 0 0 12px; max-width: 68ch; }
+a { color: var(--accent); }
+.lede, .note { color: var(--ink-2); }
+.note { font-size: .875rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-top: 18px; }
+.controls { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: end; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend, .controls label { font-size: .8rem; color: var(--ink-2); padding: 0; display: block; margin-bottom: 5px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { font: inherit; font-size: .875rem; background: none; color: var(--ink); border: 0; padding: 6px 12px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); font-weight: 600; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"] { width: min(260px, 70vw); accent-color: var(--accent); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; margin: 22px 0 8px; }
+.stat b { display: block; font-size: 2rem; line-height: 1.15; font-weight: 650; }
+.stat span { color: var(--ink-2); font-size: .875rem; }
+.chart { position: relative; overflow-x: auto; }
+svg { display: block; width: 100%; min-width: 480px; height: auto; }
+svg text { fill: var(--ink-2); font-size: 12px; font-family: inherit; }
+svg text.strong { fill: var(--ink); font-weight: 600; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface); font-size: .8rem; line-height: 1.4; padding: 6px 9px; border-radius: 6px; transform: translate(-50%, calc(-100% - 12px)); white-space: nowrap; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .875rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--ink-2); }
+td.num, th.num { text-align: right; padding-right: 18px; }
+.yes { color: var(--good); font-weight: 600; white-space: nowrap; }
+.no { color: var(--bad); font-weight: 600; white-space: nowrap; }
+details { margin-top: 12px; } summary { cursor: pointer; color: var(--ink-2); font-size: .875rem; }
+footer { margin-top: 48px; color: var(--ink-2); font-size: .875rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>How far can you cut a Kubernetes request before the workload fails?</h1>
+<p class="lede">Right-sizing tools take a statistic of past usage and multiply it by a safety margin. Pick both below and see what they would have saved, and how often the next two days would have needed more.</p>
+
+<section class="panel" aria-label="Trade-off on production traces">
+  <div class="controls">
+    <fieldset><legend>Production trace</legend><div class="seg" id="ds"></div></fieldset>
+    <fieldset><legend>Resource</legend><div class="seg" id="res"></div></fieldset>
+    <fieldset><legend>Statistic</legend><div class="seg" id="base"></div></fieldset>
+    <div><label for="margin">Safety margin: <strong id="mlabel"></strong></label><input type="range" id="margin" min="0" step="1"></div>
+  </div>
+  <div class="stats" id="stats" aria-live="polite"></div>
+  <div class="chart" id="chart"></div>
+  <p class="note" id="caveat"></p>
+  <details><summary>Show as a table</summary><div class="scroll" id="table"></div></details>
+</section>
+
+<h2>The same choice on synthetic workloads with known demand</h2>
+<p>In the simulator the true demand is known, so a failure is a fact rather than a bound. Each row is a kind of workload; the statistic and resource are the ones selected above, at the nearest margin tested.</p>
+<div class="panel"><div class="scroll" id="synthetic"></div></div>
+
+<h2>What held up on production traces</h2>
+<p>Each hypothesis and the rule for rejecting it were written down before the traces were analysed.</p>
+<div class="panel"><div class="scroll" id="hyp"></div></div>
+
+<footer>
+  <p>Savings are reductions in reserved capacity, not money: they become money only when whole nodes are no longer needed. The traces are from 2011 and 2018 and record what was used, not what was wanted.</p>
+  <p><a href="https://github.com/anishc23/kubernetes-cost-engine">Code and data</a> · <a href="https://github.com/anishc23/kubernetes-cost-engine/blob/main/research/external_validation.md">Full report</a> · Traces: Google ClusterData 2011-2 (CC-BY 4.0) and Alibaba cluster-trace-v2018</p>
+</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

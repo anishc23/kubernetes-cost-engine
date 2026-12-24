@@ -1,162 +1,117 @@
-# Related Work
+# Related work
 
-The purpose of this document is to answer one question honestly: **given what
-already exists, what is actually different about this project?**
+What already exists, and what this project adds to it. Bibliographic details were
+checked against Crossref and arXiv in December 2026. Statements about papers marked † rest
+on their abstracts.
 
-The short answer: the *algorithms* are not new. Percentile-based right-sizing is
-implemented in the Kubernetes Vertical Pod Autoscaler, surfaced by Goldilocks, and
-sold by several commercial platforms. What this project contributes is an
-**evaluation methodology and an empirical study**, not a recommender.
+## Vertical scaling in production
 
----
+**Autopilot** (Rzadca et al., EuroSys 2020) [1] is the closest published work and
+the most important comparison. It sets CPU and memory limits for Borg jobs from
+usage history and states the same tension this project studies: reduce slack
+without causing throttling or OOM kills. Google reports a slack of 23% for
+autopiloted jobs against 46% for manually managed ones, and ten times fewer jobs
+severely affected by OOMs.†
 
-## Kubernetes Vertical Pod Autoscaler (VPA)
+Autopilot was measured in deployment, which is stronger evidence than anything
+here. What an outside reader cannot do is repeat it: the workloads, the
+implementation and the outcomes are Google's. This project asks a smaller question
+that anyone can check.
 
-The reference implementation in this space, part of the Kubernetes autoscaler
-project.
+**Kubernetes Vertical Pod Autoscaler** [2] implements the same family of ideas in
+the open: a decaying histogram per container, the 90th percentile of CPU samples
+and of daily memory peaks, and a 15% margin. Treating CPU and memory differently
+is VPA's design, not this project's. VPA also does what this project does not:
+continuous operation, eviction-aware updates and in-place resizing. Its target
+algorithm is reimplemented here as a baseline and checked against the upstream
+code.
 
-**What it does.** Maintains a decaying histogram of CPU and memory usage per
-container and recommends a target at a high percentile of that histogram, with
-memory handled more conservatively than CPU. Can apply recommendations by evicting
-and recreating pods. Exposes a bounded recommendation (lower bound, target, upper
-bound, uncapped target).
+**Goldilocks** [3] presents VPA's recommendations in a dashboard, so results for
+VPA's target apply to it.
 
-**Relationship to this project.** The core insight — percentile-based targets with
-CPU and memory treated differently — is VPA's, not this project's. This project's
-engine is a simpler, explicitly-parameterised reimplementation of the same family
-of ideas, built to be *comparable across configurations* rather than to be the
-best single recommender.
+**Kubecost and OpenCost** solve cost allocation, a different and harder problem
+that needs billing data. No comparison is made with them.
 
-**What this project adds.** VPA does not publish a controlled evaluation of how its
-percentile choices perform against ground truth on workloads of known structure,
-and its histogram decay makes the effective observation window implicit rather
-than a parameter one can sweep. The strategy/margin/window comparison here is the
-kind of study one would want before choosing VPA's parameters.
+## Recent work close to this project
 
-**What VPA does better.** Continuous operation, in-place resize support on newer
-Kubernetes versions, eviction-aware application, production maturity across many
-clusters, and integration with the autoscaler ecosystem. This project does not
-attempt any of that.
+Two 2026 preprints overlap with parts of this repository, and it would be wrong to
+present those parts as new.
 
----
+- **Majd, Cheng and Pahlevan** [4]† apply conformal prediction to right-sizing
+  virtual machines, using it to form prediction intervals around learned forecasts
+  of utilisation. Conformal right-sizing is therefore not a contribution of this
+  project. The use here is narrower: no forecasting model, only a calibrated
+  margin on a statistic operators already use, together with a test of whether its
+  guarantee survives time and a change of cluster.
+- **Karakaya, Şengül and Kaplan** [5]† build a Kubernetes operator that puts
+  recommendations through layered safety checks, including a memory-leak gate this
+  project lacks. Its savings are projections; how often the resulting requests
+  would have been too small is not reported in the abstract.
 
-## Goldilocks (Fairwinds)
+## Evaluating against an oracle
 
-**What it does.** Runs VPA in recommendation-only mode across namespaces and
-presents the results in a dashboard, making VPA's recommendations visible without
-enabling its mutation.
+**Bashir et al.** (EuroSys 2021) [6]† study machine-level overcommitment by
+asking what a policy with perfect knowledge of future usage would do, and measure
+practical policies against that "peak oracle" on the Google trace. The held-out
+need used here is the same idea at the level of one container's request.
 
-**Relationship to this project.** Goldilocks and this project's production mode
-occupy the same niche — surfacing right-sizing advice without applying it. The
-overlap is substantial and should be acknowledged rather than minimised.
+**Resource Central** (Cortez et al., SOSP 2017) [7] shows that VM behaviour in
+Azure is predictable from history and uses the predictions in resource management.
 
-**What this project adds.** A cost model, explicit risk classification, per-decision
-evidence and reasoning, safety gates that can veto a reduction and say why, and
-the experimental framework. Goldilocks presents VPA's numbers; this project
-presents its own numbers *and* the evidence behind them.
+## Traces
 
-**What Goldilocks does better.** It builds on VPA rather than reimplementing it,
-which means it inherits VPA's maturity. It is simpler to deploy and has real
-production usage.
+**Reiss et al.** (SoCC 2012) [8] characterise the 2011 Google trace, including the
+gap between requested and used resources that motivates right-sizing. **Tirmazi et
+al.** (EuroSys 2020) [9] revisit Borg with a 2019 trace. **Guo et al.** (IWQoS
+2019) [10] analyse the Alibaba trace used here. They find that memory is the
+bottleneck and that over 90% of the latency-critical applications are written in
+Java.† That matters for reading the results: a Java heap tends to fill the memory
+it is given, so its usage says little about its need. **Luo et al.** (SoCC 2021)
+[11] describe Alibaba's microservices.
 
----
+## Methods borrowed
 
-## Kubecost / OpenCost
+Split conformal prediction comes from Vovk, Gammerman and Shafer [12]; Angelopoulos
+and Bates [13] give an accessible account. **Barber et al.** [14] analyse what
+happens when exchangeability fails, which is the situation of any system that
+calibrates on the past. **Gibbs and Candès** [15] adapt the target online under
+distribution shift, a natural next step.
 
-**What they do.** Cluster cost allocation and showback: attributing real cloud
-spend to namespaces, workloads, teams and labels, integrating with provider
-billing APIs including Reserved Instances and Spot, and offering right-sizing as
-one feature among many.
+Reporting an interval of possible failure rates when usage is censored, instead of
+assuming a value for what cannot be seen, follows the partial identification
+approach of **Manski** [16].
 
-**Relationship to this project — different problems.** Kubecost's central problem
-is *allocation*: given a real bill, who spent it? This project's central problem is
-*right-sizing*: given usage history, what request is both cheaper and safe? The
-cost model here exists to make right-sizing decisions comparable, and it is
-deliberately an allocation-based estimate rather than a billing integration.
+## What this project adds
 
-**What Kubecost does much better.** Actual cloud billing integration, amortisation
-of commitments, Spot pricing, multi-cluster aggregation, network and storage costs,
-showback and chargeback workflows. Its cost numbers are grounded in invoices; this
-project's are explicitly an upper bound derived from a configured rate.
+1. **An evaluation that takes censoring seriously.** Usage capped by a limit is not
+   demand. In simulation the true demand is generated, so recommendations can be
+   scored against it. On traces it is unknown, so failure rates are bounded rather
+   than guessed. No published evaluation of VPA's targets on public production
+   traces was found, but the search was not systematic.
+2. **A transfer study.** The same hypotheses tested on synthetic workloads and on
+   two production traces, with the rejection rules fixed beforehand.
+3. **A test of calibrated margins where their assumption fails:** forward in time,
+   and from one cluster to another.
+4. **An open harness.** Another recommender can be put through the same evaluation.
 
-**This project makes no claim to be better than Kubecost**, and the comparison is
-not one of degree. A team wanting to know what their cluster costs should use
-Kubecost or OpenCost. This project answers a narrower question with more
-methodological care about the answer's reliability.
+Not claimed: a new algorithm, an improvement on Autopilot or VPA in operation, or
+results from a live production cluster.
 
----
+## References
 
-## Academic and industrial background
-
-The problem this project sits in has a substantial literature, summarised here by
-the ideas that bear on the design rather than as an exhaustive survey.
-
-**Cluster trace characterisation.** Published analyses of large production traces
-(Google's Borg traces, Alibaba's cluster traces, Azure's VM traces) consistently
-report a large gap between requested and used resources, with requested CPU often
-several times actual usage. These motivate the problem and supply the workload
-structures the generator imitates; they are also the obvious next step for this
-project, since replaying the same engine against them would address its principal
-external-validity threat.
-
-**Autoscaling and resource management.** A long line of work on horizontal and
-vertical scaling, predictive versus reactive policies, and SLO-aware resource
-allocation. The recurring lesson relevant here is that percentile targets are a
-weak predictor for workloads with heavy-tailed demand — consistent with the
-finding in RQ2 that no percentile short of the maximum was universally safe.
-
-**Scheduling and bin packing.** The literature on cluster scheduling establishes
-that per-workload right-sizing is only half the problem: freed capacity becomes
-savings only through packing. This is the direct source of the cost model's
-principal limitation, and the reason this project reports an upper bound rather
-than a forecast.
-
-**Censoring in systems measurement.** The observation that a system's telemetry is
-shaped by the constraints under which it was collected is not novel — it appears in
-queueing measurement, in capacity planning and in performance evaluation
-generally. Its specific consequence for Kubernetes right-sizing, that the
-working-set series of an OOMKilled container is censored at exactly the value one
-needs to estimate, is the observation this project's methodology is built around.
-
----
-
-## What is genuinely different here
-
-Stated precisely, and no more strongly than the evidence supports:
-
-1. **Ground-truth evaluation via counterfactual replay.** The engine is scored
-   against demand it never observed, over a period it did not fit to, with the
-   censoring of observation modelled explicitly. Production tools cannot do this,
-   because on a real cluster the ground truth does not exist. This is the
-   contribution the rest depends on.
-
-2. **Reliability as a first-class result rather than an assumption.** Savings are
-   reported alongside the degradation and failures that producing them caused, and
-   under an explicit constraint. The finding that this *reverses* the strategy
-   ranking (Finding 2.1) is only visible because both were measured.
-
-3. **A reproducible benchmark others can reuse.** Version-controlled workload
-   classes with known generative structure, seeded and provenance-stamped, with the
-   evaluation harness separate from the recommender. Another right-sizing engine
-   could be dropped into the same harness and compared on identical terms.
-
-4. **Negative and self-correcting results reported.** The project's own default was
-   refuted by its own experiments and replaced. An ablation that measured nothing
-   is reported as such, with the design flaw diagnosed, rather than quietly fixed
-   or omitted.
-
-## What is not claimed
-
-- **No novel algorithm.** Every strategy evaluated is a standard statistic.
-- **No superiority over VPA, Goldilocks or Kubecost.** Different scope, far less
-  production validation.
-- **No production validation.** Results come from synthetic workloads; the
-  end-to-end test validates the collection path, not the findings.
-- **No claim that the findings generalise to real workloads.** That is the open
-  question, and [threats_to_validity.md](threats_to_validity.md) says so first.
-
-If the related-work review had shown that this evaluation already existed, the
-correct response would have been to reposition the project as a replication.
-It appears not to, in this specific form — but the claim being made is about a
-*methodology and a study*, which is a much smaller claim than a novel algorithm,
-and it is the claim the work supports.
+1. K. Rzadca et al. *Autopilot: workload autoscaling at Google.* EuroSys 2020. doi:10.1145/3342195.3387524
+2. Kubernetes Autoscaler project, Vertical Pod Autoscaler v1.8.1. https://github.com/kubernetes/autoscaler
+3. Fairwinds. *Goldilocks.* https://github.com/FairwindsOps/goldilocks
+4. M. Majd, F. Cheng, A. Pahlevan. *Right-sizing Recommendations (RSR): Cloud Workload Conformal Prediction for Virtual Machines in Data Center Operations.* arXiv:2607.24773, 2026 (preprint).
+5. A. Karakaya, E. Şengül, A. Kaplan. *Safety-Gated Autoscaling: A Multi-Layered Defense Architecture for Kubernetes Vertical Resource Optimization.* arXiv:2607.26503, 2026 (preprint).
+6. N. Bashir et al. *Take it to the limit: peak prediction-driven resource overcommitment in datacenters.* EuroSys 2021. doi:10.1145/3447786.3456259
+7. E. Cortez et al. *Resource Central: Understanding and Predicting Workloads for Improved Resource Management in Large Cloud Platforms.* SOSP 2017. doi:10.1145/3132747.3132772
+8. C. Reiss et al. *Heterogeneity and dynamicity of clouds at scale: Google trace analysis.* SoCC 2012. doi:10.1145/2391229.2391236
+9. M. Tirmazi et al. *Borg: the next generation.* EuroSys 2020. doi:10.1145/3342195.3387517
+10. J. Guo et al. *Who limits the resource efficiency of my datacenter: an analysis of Alibaba datacenter traces.* IWQoS 2019. doi:10.1145/3326285.3329074
+11. S. Luo et al. *Characterizing microservice dependency and performance: Alibaba trace analysis.* SoCC 2021. doi:10.1145/3472883.3487003
+12. V. Vovk, A. Gammerman, G. Shafer. *Algorithmic Learning in a Random World.* 2nd ed., Springer 2022. doi:10.1007/978-3-031-06649-8
+13. A. N. Angelopoulos, S. Bates. *Conformal Prediction: A Gentle Introduction.* Foundations and Trends in Machine Learning, 2023. doi:10.1561/2200000101
+14. R. F. Barber, E. J. Candès, A. Ramdas, R. J. Tibshirani. *Conformal prediction beyond exchangeability.* Annals of Statistics, 2023. doi:10.1214/23-aos2276
+15. I. Gibbs, E. Candès. *Adaptive Conformal Inference Under Distribution Shift.* arXiv:2106.00170, 2021.
+16. C. F. Manski. *Partial Identification of Probability Distributions.* Springer 2003. doi:10.1007/b97478
