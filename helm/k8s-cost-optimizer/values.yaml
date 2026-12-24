@@ -133,6 +133,8 @@ cost:
   cpuHourUsd: 0
   memoryGibHourUsd: 0
   provider: ""
+  # Region for the catalogue price, e.g. eu-central-1; empty means the provider's
+  # default. `koctl pricing` lists what is known. Prices differ by up to a third.
   region: ""
 
 analysis:

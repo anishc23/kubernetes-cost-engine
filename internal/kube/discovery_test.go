@@ -250,9 +250,9 @@ func TestOOMKillsCountedSeparatelyFromRestarts(t *testing.T) {
 	}
 }
 
-// Exit code 137 alone is not conclusive (any SIGKILL produces it), so it is
-// only trusted when the reason is empty.
-func TestExitCode137OnlyTrustedWithoutAReason(t *testing.T) {
+// The kubelet sometimes reports a kill for memory as "Error". Exit code 137 is then the
+// only trace of it.
+func TestAnyKillCountsAsPossibleOOM(t *testing.T) {
 	cases := []struct {
 		reason string
 		code   int32
@@ -261,7 +261,8 @@ func TestExitCode137OnlyTrustedWithoutAReason(t *testing.T) {
 		{"OOMKilled", 137, true},
 		{"oomkilled", 137, true}, // case-insensitive
 		{"", 137, true},          // runtime did not set a reason
-		{"Error", 137, false},    // an explicit non-OOM reason wins
+		{"Error", 137, true},     // observed on real clusters, see research/live.md
+		{"Error", 143, false},    // SIGTERM, an orderly stop
 		{"Completed", 0, false},
 		{"", 1, false},
 	}

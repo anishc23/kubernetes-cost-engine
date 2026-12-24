@@ -4,6 +4,7 @@
     "cpu": 1,
     "memory": 1,
     "machines": 121,
+    "scaled_down": 123,
     "unplaceable": 0
   },
   {
@@ -11,6 +12,7 @@
     "cpu": 0.5128774590222003,
     "memory": 0.7183607794066207,
     "machines": 67,
+    "scaled_down": 72,
     "unplaceable": 0
   },
   {
@@ -18,6 +20,7 @@
     "cpu": 0.5252124738158502,
     "memory": 0.7183607794066207,
     "machines": 66,
+    "scaled_down": 71,
     "unplaceable": 0
   },
   {
@@ -25,6 +28,7 @@
     "cpu": 0.32062481447598695,
     "memory": 0.6650232877106086,
     "machines": 56,
+    "scaled_down": 57,
     "unplaceable": 0
   },
   {
@@ -32,6 +36,7 @@
     "cpu": 0.29268906141580225,
     "memory": 0.5228433258676697,
     "machines": 45,
+    "scaled_down": 47,
     "unplaceable": 0
   }
 ]

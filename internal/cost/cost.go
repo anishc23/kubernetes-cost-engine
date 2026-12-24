@@ -32,6 +32,8 @@
 package cost
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -130,37 +132,48 @@ func DeriveModel(it InstanceType, cpuShare float64) (Model, error) {
 	}, nil
 }
 
-// Catalog is the built-in instance price list.
-//
-// Prices are on-demand Linux list prices, recorded with the date they were
-// captured. They are shipped as a convenience and a reproducibility anchor, not
-// as a live price feed: a deployment that cares about accuracy should configure
-// its own rates. Because they are dated, a reader can tell how stale they are —
-// which an undated hard-coded number never permits.
-func Catalog() []InstanceType {
-	const src = "provider public on-demand price list, captured 2025-09-01"
-	return []InstanceType{
-		{Name: "m5.large", VCPU: 2, MemoryGiB: 8, HourlyUSD: 0.096, Provider: "aws", Region: "us-east-1", Source: src},
-		{Name: "m5.xlarge", VCPU: 4, MemoryGiB: 16, HourlyUSD: 0.192, Provider: "aws", Region: "us-east-1", Source: src},
-		{Name: "m5.2xlarge", VCPU: 8, MemoryGiB: 32, HourlyUSD: 0.384, Provider: "aws", Region: "us-east-1", Source: src},
-		{Name: "c5.2xlarge", VCPU: 8, MemoryGiB: 16, HourlyUSD: 0.340, Provider: "aws", Region: "us-east-1", Source: src},
-		{Name: "r5.2xlarge", VCPU: 8, MemoryGiB: 64, HourlyUSD: 0.504, Provider: "aws", Region: "us-east-1", Source: src},
-		{Name: "e2-standard-4", VCPU: 4, MemoryGiB: 16, HourlyUSD: 0.134, Provider: "gcp", Region: "us-central1", Source: src},
-		{Name: "n2-standard-8", VCPU: 8, MemoryGiB: 32, HourlyUSD: 0.388, Provider: "gcp", Region: "us-central1", Source: src},
-		{Name: "Standard_D4s_v5", VCPU: 4, MemoryGiB: 16, HourlyUSD: 0.192, Provider: "azure", Region: "eastus", Source: src},
-	}
-}
+//go:embed prices.json
+var pricesJSON []byte
 
-// InstanceByName looks up a catalog entry.
-func InstanceByName(name string) (InstanceType, error) {
-	for _, it := range Catalog() {
+var catalog = func() []InstanceType {
+	var c []InstanceType
+	if err := json.Unmarshal(pricesJSON, &c); err != nil {
+		panic(fmt.Sprintf("prices.json: %v", err)) // embedded at compile time
+	}
+	return c
+}()
+
+// Catalog is the built-in instance price list: on-demand Linux prices in USD for
+// several regions, refreshed by scripts/update-prices.py.
+//
+// It is a convenience and a reproducibility anchor, not a live feed: each entry
+// carries the date it was captured, so a reader can tell how stale it is. A
+// deployment that cares about accuracy should configure its own rates.
+func Catalog() []InstanceType { return append([]InstanceType(nil), catalog...) }
+
+// InstanceByName looks up a catalog entry in its provider's default region, the
+// first one listed.
+func InstanceByName(name string) (InstanceType, error) { return InstanceIn(name, "") }
+
+// InstanceIn looks up an instance type in a region. An empty region means the
+// provider's default.
+func InstanceIn(name, region string) (InstanceType, error) {
+	var regions, names []string
+	seen := map[string]bool{}
+	for _, it := range catalog {
 		if it.Name == name {
-			return it, nil
+			if region == "" || it.Region == region {
+				return it, nil
+			}
+			regions = append(regions, it.Region)
+		}
+		if !seen[it.Name] {
+			seen[it.Name] = true
+			names = append(names, it.Name)
 		}
 	}
-	names := make([]string, 0, len(Catalog()))
-	for _, it := range Catalog() {
-		names = append(names, it.Name)
+	if len(regions) > 0 {
+		return InstanceType{}, fmt.Errorf("no price for %s in region %q (known: %v); set explicit rates instead", name, region, regions)
 	}
 	sort.Strings(names)
 	return InstanceType{}, fmt.Errorf("unknown instance type %q (known: %v)", name, names)

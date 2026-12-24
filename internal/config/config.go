@@ -357,7 +357,7 @@ func (c Config) CostModel() (cost.Model, error) {
 	if name == "" {
 		name = "m5.xlarge"
 	}
-	it, err := cost.InstanceByName(name)
+	it, err := cost.InstanceIn(name, c.Cost.Region)
 	if err != nil {
 		return cost.Model{}, fmt.Errorf("cost.instance_type: %w", err)
 	}
@@ -374,7 +374,7 @@ func (c Config) NodeType() (cost.InstanceType, error) {
 	if name == "" {
 		name = "m5.xlarge"
 	}
-	return cost.InstanceByName(name)
+	return cost.InstanceIn(name, c.Cost.Region)
 }
 
 // KubeOptions converts the Kubernetes section into discovery options.

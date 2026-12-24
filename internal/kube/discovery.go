@@ -349,14 +349,12 @@ func buildEvidence(pods []corev1.Pod) map[string]map[string]model.RestartEvidenc
 }
 
 func isOOM(t *corev1.ContainerStateTerminated) bool {
-	// Reason is the reliable signal; exit code 137 (128+SIGKILL) is checked as a
-	// fallback because some runtimes report the kill without setting the reason.
-	// 137 alone is not conclusive — any SIGKILL produces it — so it is only
-	// trusted when the reason is empty.
-	if strings.EqualFold(t.Reason, "OOMKilled") {
-		return true
-	}
-	return t.Reason == "" && t.ExitCode == 137
+	// Any SIGKILL counts, whatever the reason says. The kubelet does not always label a
+	// kill for memory: in research/live.md it reported 2 of 30 as "Error" with exit
+	// code 137. The price is that a container killed for another reason, such
+	// as ignoring SIGTERM, also has its memory reduction withheld. That is the cheaper
+	// mistake.
+	return strings.EqualFold(t.Reason, "OOMKilled") || t.ExitCode == 137
 }
 
 // ownerPattern matches the generated pod-name suffixes that Kubernetes appends,

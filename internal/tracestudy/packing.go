@@ -13,7 +13,10 @@ type PackingResult struct {
 	CPU    float64 `json:"cpu"`
 	Memory float64 `json:"memory"`
 	// Machines needed to hold every container, by best-fit decreasing.
-	Machines    int `json:"machines"`
+	Machines int `json:"machines"`
+	// ScaledDown is the number left if the declared placement is kept and a cluster
+	// autoscaler removes what it can.
+	ScaledDown  int `json:"scaled_down"`
 	Unplaceable int `json:"unplaceable"`
 }
 
@@ -42,6 +45,7 @@ func Packing(set *trace.Set, rows []Row) []PackingResult {
 		}
 	}
 	var out []PackingResult
+	var declared []cost.Pod
 	for _, policy := range []struct {
 		name string
 		of   func(*Row) float64
@@ -66,6 +70,10 @@ func Packing(set *trace.Set, rows []Row) []PackingResult {
 		}
 		r := PackingResult{Policy: policy.name, CPU: cpu / cpu0, Memory: mem / mem0}
 		r.Machines, r.Unplaceable = cost.Pack(pods, node)
+		if declared == nil {
+			declared = pods
+		}
+		_, r.ScaledDown = cost.ScaleDown(declared, pods, node)
 		out = append(out, r)
 	}
 	return out

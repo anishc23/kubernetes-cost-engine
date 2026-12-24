@@ -36,6 +36,14 @@ the working set measured in an unconstrained run; 5 containers per level.
 **Pilot.** A pilot of six 4-second runs came first, to check the machinery. It showed that
 limiting the worker by quota creates no competition for cores, so pinning replaced it.
 
+**Second attempt.** The full experiment was run twice. The first attempt is kept as
+`latency_first_attempt.csv` and was discarded for two faults in the instruments. Its summary
+had been looked at by then, so the second attempt was not blind. CPU use was requested from the server under test, which could not
+answer when overloaded. And nothing confirmed that a resize had reached the kernel. In the
+second attempt CPU comes from the kernel's accounting of the pod, and each run starts only
+once the kernel shows the weight that belongs to the request. Conditions, order, measures
+and hypotheses are unchanged.
+
 ## Measures
 
 Median and 99th percentile latency from the scheduled arrival time; share of requests

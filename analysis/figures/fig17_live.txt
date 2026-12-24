@@ -1,0 +1,3 @@
+The live experiment: an HTTP server needing 400m of CPU, with its request varied. Points
+are medians of three runs, bars their range. On a contended node the server gets its
+request and no more, and latency needs more headroom than throughput does.

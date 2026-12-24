@@ -152,7 +152,24 @@ whole nodes.
 |---|---|---|
 | Allocation savings | How much reserved capacity is freed, at a unit price? | Upper bound |
 | Node savings | How many fewer nodes would these pods need if repacked? | Ignores affinity, disruption budgets, other workloads and mixed node types |
+| Left to the cluster autoscaler | How many nodes would it remove on its own? | Ignores disruption budgets, affinity and system pods, which keep nodes alive |
 | Realised savings | How much smaller was the bill? | Not measured by this project |
+
+The autoscaler figure places the pods as the default scheduler would, on the emptiest node
+with room, changes every request in place, and then removes nodes used less than 50%, the
+autoscaler's default threshold, whose pods all fit elsewhere. It is the more realistic of the
+two. On the production traces it came within a few machines of a repack in either
+direction, since both are heuristics.
+
+## Regions
+
+`cost.region` selects a regional price, for example `eu-central-1`. The catalogue holds
+on-demand prices for six AWS and five Azure regions, taken from the providers' public feeds
+by `scripts/update-prices.py`, each with its capture date. The same machine costs up to 32%
+more in Zurich than in Virginia. An unknown region is refused rather than priced as another.
+Google has no public feed, so its two entries are older.
+
+Relative savings do not depend on the region, only amounts do.
 
 ## Worked example
 

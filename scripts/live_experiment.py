@@ -2,7 +2,8 @@
 
 Writes experiments/results/live/{latency,memory}.csv and environment.json. Takes about
 half an hour; needs Docker with at least 4 CPUs. `--pilot` runs a few seconds of each
-condition to check the machinery and writes nothing.
+condition to check the machinery and writes nothing. `--memory-only` repeats the memory
+part, with ten containers per level.
 """
 
 from __future__ import annotations
@@ -61,6 +62,41 @@ def apply(*objects):
     kubectl("apply", "-f", "-", stdin=json.dumps({"apiVersion": "v1", "kind": "List", "items": list(objects)}))
 
 
+def on_worker(command):
+    return sh("docker", "exec", f"{CLUSTER}-worker", "bash", "-c", command)
+
+
+def cgroup(name):
+    """The pod-level control group, which is where pods compete with each other."""
+    uid = kubectl("get", "pod", name, "-o", "jsonpath={.metadata.uid}").replace("-", "_")
+    path = on_worker(f"find /sys/fs/cgroup -type d -name '*pod{uid}.slice' | head -1")
+    assert path, f"no control group for {name}"
+    return path
+
+
+def weight_for(cpu):
+    """The kernel weight Kubernetes gives a pod with this request."""
+    shares = max(2, cpu * 1024 // 1000)
+    return 1 + (shares - 2) * 9999 // 262142
+
+
+def await_weight(name, cpu):
+    """The API reports a resize before the kernel necessarily has it."""
+    path, want = cgroup(name), weight_for(cpu)
+    for _ in range(100):
+        got = int(on_worker(f"cat {path}/cpu.weight"))
+        if got == want:
+            return got
+        time.sleep(0.2)
+    raise SystemExit(f"{name}: kernel weight is {got}, expected {want} for {cpu}m")
+
+
+def cpu_time(path):
+    """(time, CPU seconds used) from the kernel's accounting, both read on the node."""
+    now, used = on_worker(f"date +%s.%N; grep -m1 usage_usec {path}/cpu.stat").split("\n")
+    return float(now), int(used.split()[1]) / 1e6
+
+
 def resize(name, cpu):
     patch = {"spec": {"containers": [{"name": "c", "resources": {"requests": {"cpu": f"{cpu}m"}}}]}}
     kubectl("patch", "pod", name, "--subresource", "resize", "--patch", json.dumps(patch))
@@ -92,6 +128,14 @@ def load(bursty, seed, seconds, warmup):
     p = pod(name, args, 10, node="control-plane")
     p["spec"]["restartPolicy"] = "Never"
     apply(p)
+    while kubectl("get", "pod", name, "-o", "jsonpath={.status.phase}") == "Pending":
+        time.sleep(0.2)
+    # Two readings well inside the measured period.
+    group = cgroup("subject")
+    time.sleep(warmup + 1)
+    t0, c0 = cpu_time(group)
+    time.sleep(max(1, seconds - 4))
+    t1, c1 = cpu_time(group)
     for _ in range(int((seconds + warmup + 40) / 0.5)):
         phase = kubectl("get", "pod", name, "-o", "jsonpath={.status.phase}")
         if phase in ("Succeeded", "Failed"):
@@ -101,7 +145,7 @@ def load(bursty, seed, seconds, warmup):
     kubectl("delete", "pod", name, "--wait=false")
     if phase != "Succeeded":
         raise SystemExit(f"{name}: {phase}\n{log}")
-    return json.loads(log.splitlines()[-1])
+    return {**json.loads(log.splitlines()[-1]), "cpu_milli": round(1000 * (c1 - c0) / (t1 - t0), 1)}
 
 
 def neighbour(on, subject_cpu):
@@ -131,8 +175,10 @@ def latency(seconds, warmup, reps, ratios):
             resize("neighbour", 100)
         resize("subject", cpu)
         neighbour(contended, cpu)
+        weights = {"subject_weight": await_weight("subject", cpu),
+                   "neighbour_weight": await_weight("neighbour", NODE_CPUS * 1000 - 100 - cpu) if contended else 0}
         r = load(condition.startswith("bursty"), 1000 + i, seconds, warmup)
-        rows.append({"condition": condition, "ratio": ratio, "rep": rep, "order": i, "request_milli": cpu, **r})
+        rows.append({"condition": condition, "ratio": ratio, "rep": rep, "order": i, "request_milli": cpu, **weights, **r})
         print(f"{i + 1:3}/{len(runs)} {condition:18} x{ratio:<4} p50 {r['p50_ms']:8.1f}  p99 {r['p99_ms']:9.1f} ms  within {100 * r['within_100ms']:5.1f}%  cpu {r['cpu_milli']:4.0f}m", flush=True)
     return rows
 
@@ -153,13 +199,16 @@ def memory(count):
         names = [f"mem-{int(level * 100)}-{i}" for i in range(count)]
         apply(*[pod(n, ["alloc", "-mib", "200"], 50, memory=f"{limit}Mi") for n in names])
         time.sleep(26)
-        killed = 0
+        killed = labelled = 0
         for n in names:
-            reason = kubectl("get", "pod", n, "-o", "jsonpath={.status.containerStatuses[0].state.terminated.reason}")
-            assert reason in ("OOMKilled", "Completed"), (n, reason)
-            killed += reason == "OOMKilled"
+            t = json.loads(kubectl("get", "pod", n, "-o", "jsonpath={.status.containerStatuses[0].state.terminated}"))
+            # Nothing else sends SIGKILL here, so 137 identifies a kill for memory. The
+            # kubelet does not always label it OOMKilled, which is counted as well.
+            assert t["exitCode"] in (0, 137), (n, t)
+            killed += t["exitCode"] == 137
+            labelled += t["reason"] == "OOMKilled"
         kubectl("delete", "pod", *names, "--wait=false")
-        rows.append({"level": level, "limit_mib": limit, "working_set_mib": round(working_set / 2**20, 1), "containers": count, "killed": killed})
+        rows.append({"level": level, "limit_mib": limit, "working_set_mib": round(working_set / 2**20, 1), "containers": count, "killed": killed, "labelled_oomkilled": labelled})
         print(rows[-1], flush=True)
     return rows
 
@@ -179,9 +228,9 @@ def main():
             latency(4, 1, 1, [0.5, 1.5])
             return
         OUT.mkdir(parents=True, exist_ok=True)
-        lat = latency(20, 3, REPS, RATIOS)
-        write("latency.csv", lat)
-        write("memory.csv", memory(5))
+        if "--memory-only" not in sys.argv:
+            write("latency.csv", latency(20, 3, REPS, RATIOS))
+        write("memory.csv", memory(10 if "--memory-only" in sys.argv else 5))
         node = json.loads(kubectl("get", "node", f"{CLUSTER}-worker", "-o", "json"))["status"]["nodeInfo"]
         (OUT / "environment.json").write_text(json.dumps({
             "kubelet": node["kubeletVersion"], "kernel": node["kernelVersion"], "runtime": node["containerRuntimeVersion"],

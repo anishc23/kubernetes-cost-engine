@@ -1,0 +1,10 @@
+{
+  "kubelet": "v1.37.0",
+  "kernel": "6.12.76-linuxkit",
+  "runtime": "containerd://2.3.4",
+  "architecture": "arm64",
+  "host": "Darwin 27.2.0 arm64",
+  "worker_cpus": 2,
+  "demand_milli": 400,
+  "date": "2026-12-24"
+}

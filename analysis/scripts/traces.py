@@ -38,6 +38,8 @@ def load(name: str) -> pd.DataFrame:
     cpu = df["resource"] == "cpu"
     df["primary"] = cpu == (df["fit_on"] == "mean")
     df["need"] = np.where(cpu, df["need_mean"], df["need_peak"])
+    # The rule used by SHOWAR (SoCC 2021), which sizes from the mean and variance.
+    df["mean+3sd"] = df["mean"] + 3 * df["stddev"]
     df["burstiness"] = df["max"] / df["mean"].where(df["mean"] > 0)
     return df
 
@@ -104,7 +106,7 @@ def strategies(data) -> pd.DataFrame:
         for res in ("cpu", "memory"):
             d = pick(df, res)
             methods = [(b, m, d[b] * m) for b in BASES for m in MARGINS]
-            methods += [("shipped default", np.nan, d["default"]), ("revised default", np.nan, d["revised"]), ("VPA", np.nan, d["vpa"]),
+            methods += [("shipped default", np.nan, d["default"]), ("revised default", np.nan, d["revised"]), ("VPA", np.nan, d["vpa"]), ("mean + 3 sd", np.nan, d["mean+3sd"]),
                         ("no change", np.nan, np.ones(len(d))), ("oracle", np.nan, d["need"])]
             for name, m, r in methods:
                 row = {"dataset": ds, "resource": res, "method": name, "margin": m, **score(d, r)}
@@ -196,7 +198,7 @@ def equal_reliability(data) -> pd.DataFrame:
         for res in ("cpu", "memory"):
             d = pick(df, res)
             cal, tst = d[d["half"] == 0], d[d["half"] == 1]
-            for base in BASES:
+            for base in [*BASES, "mean+3sd"]:
                 m = conformal(needed_margin(cal, base), 0.05)
                 r = tst[base] * m
                 lo, hi = bootstrap(tst, r, "saving")
@@ -432,7 +434,7 @@ upwards by unresolved cases and cut at 30%.""")
 def fig_equal_reliability(plt, eq):
     fig, axes = plt.subplots(1, 4, figsize=(11, 3), sharey=True)
     for ax, ((ds, res), g) in zip(axes, eq.groupby(["dataset", "resource"], sort=False)):
-        g = g.set_index("base").loc[BASES[::-1]]
+        g = g.set_index("base").loc[["max", "p99", "mean+3sd", "p95", "p90", "p50", "mean"]]
         v = 100 * g["saving"]
         shown = v.clip(lower=-60)
         best = v.idxmax()

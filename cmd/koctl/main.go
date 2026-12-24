@@ -263,6 +263,7 @@ func printRecommendationTable(snap api.Snapshot, minSavings float64) error {
 	if n := snap.Nodes; n != nil {
 		fmt.Printf("  whole nodes: %d -> %d %s if these pods were repacked, saving $%.2f/month\n",
 			n.NodesCurrent, n.NodesRecommended, n.InstanceType, n.MonthlySavingsUSD)
+		fmt.Printf("               %d -> %d if left to the cluster autoscaler\n", n.NodesSpread, n.NodesAfterScaleDown)
 	}
 	fmt.Printf("  decisions:   %d decrease, %d increase, %d no change, %d blocked, %d insufficient data\n",
 		s.Decreases, s.Increases, s.NoChanges, s.Blocked, s.InsufficientData)

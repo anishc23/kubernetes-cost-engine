@@ -88,3 +88,65 @@ func BenchmarkPack(b *testing.B) {
 		Pack(pods, Pod{4, 16})
 	}
 }
+
+func TestScaleDown(t *testing.T) {
+	node := Pod{4, 16}
+	many := func(n int, p Pod) []Pod {
+		out := make([]Pod, n)
+		for i := range out {
+			out[i] = p
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name          string
+		from, to      []Pod
+		before, after int
+	}{
+		{"no change", many(8, Pod{1, 4}), many(8, Pod{1, 4}), 2, 2},
+		{"requests fall to a quarter", many(8, Pod{1, 4}), many(8, Pod{0.25, 1}), 2, 1},
+		// Three nodes at 50% each: repacking would need two, the autoscaler does nothing.
+		{"exactly at the threshold", many(12, Pod{1, 4}), many(12, Pod{0.5, 2}), 3, 3},
+		{"requests grow", many(8, Pod{0.5, 2}), many(8, Pod{1, 4}), 1, 1},
+		{"too large for any node", []Pod{{9, 1}}, []Pod{{1, 1}}, 0, 0},
+	} {
+		if b, a := ScaleDown(tc.from, tc.to, node); b != tc.before || a != tc.after {
+			t.Errorf("%s: %d -> %d, want %d -> %d", tc.name, b, a, tc.before, tc.after)
+		}
+	}
+}
+
+// Whatever is removed, the remaining nodes must still hold every pod.
+func TestScaleDownLeavesEnoughCapacity(t *testing.T) {
+	rng := rand.New(rand.NewPCG(8, 9))
+	for range 100 {
+		var from, to []Pod
+		for range 1 + rng.IntN(150) {
+			p := Pod{rng.Float64() * 2, rng.Float64() * 8}
+			f := 0.2 + 0.8*rng.Float64()
+			from, to = append(from, p), append(to, Pod{p.CPU * f, p.Memory * f})
+		}
+		var c, m float64
+		for _, p := range to {
+			c, m = c+p.CPU/4, m+p.Memory/16
+		}
+		before, after := ScaleDown(from, to, Pod{4, 16})
+		if after > before || float64(after) < math.Max(c, m)-1e-6 {
+			t.Fatalf("%d -> %d nodes for %.1f nodes' worth of requests", before, after, math.Max(c, m))
+		}
+	}
+}
+
+func TestRegionalPrices(t *testing.T) {
+	def, err := InstanceByName("m5.xlarge")
+	if err != nil || def.Region != "us-east-1" || def.HourlyUSD != 0.192 {
+		t.Fatalf("default %+v, %v", def, err)
+	}
+	fra, err := InstanceIn("m5.xlarge", "eu-central-1")
+	if err != nil || fra.HourlyUSD <= def.HourlyUSD {
+		t.Errorf("Frankfurt %+v, %v", fra, err)
+	}
+	if _, err := InstanceIn("m5.xlarge", "mars-1"); err == nil {
+		t.Error("an unknown region must be refused, not priced as another")
+	}
+}

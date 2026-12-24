@@ -83,9 +83,6 @@ func serve() error {
 			}
 		}
 	})
-	mux.HandleFunc("GET /cpu", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, "%.6f", processCPU().Seconds())
-	})
 	return http.ListenAndServe(":8080", mux)
 }
 
@@ -93,12 +90,11 @@ func serve() error {
 var sink uint64
 
 type result struct {
-	Sent     int     `json:"sent"`
-	P50      float64 `json:"p50_ms"`
-	P99      float64 `json:"p99_ms"`
-	Within   float64 `json:"within_100ms"`
-	CPUMilli float64 `json:"cpu_milli"`
-	Errors   int     `json:"errors"`
+	Sent   int     `json:"sent"`
+	P50    float64 `json:"p50_ms"`
+	P99    float64 `json:"p99_ms"`
+	Within float64 `json:"within_100ms"`
+	Errors int     `json:"errors"`
 }
 
 // load sends requests at times drawn in advance and measures each from the moment it
@@ -129,37 +125,10 @@ func load(url string, rate float64, bursty bool, warmup, duration time.Duration,
 		}
 	}
 
-	cpu := func() float64 {
-		resp, err := client.Get(url + "/cpu")
-		if err != nil {
-			return 0
-		}
-		defer resp.Body.Close()
-		var v float64
-		_, _ = fmt.Fscan(resp.Body, &v)
-		return v
-	}
 	latencies := make([]time.Duration, len(arrivals))
 	failed := make([]bool, len(arrivals))
 	var wg sync.WaitGroup
 	start := time.Now()
-	var cpuBefore, cpuAfter float64
-	var measured [2]time.Time
-	var probes sync.WaitGroup
-	for i, at := range []time.Duration{warmup, warmup + duration} {
-		probes.Add(1)
-		go func() {
-			defer probes.Done()
-			time.Sleep(time.Until(start.Add(at)))
-			v := cpu()
-			measured[i] = time.Now()
-			if i == 0 {
-				cpuBefore = v
-			} else {
-				cpuAfter = v
-			}
-		}()
-	}
 	for i, at := range arrivals {
 		time.Sleep(time.Until(start.Add(at)))
 		wg.Add(1)
@@ -177,7 +146,6 @@ func load(url string, rate float64, bursty bool, warmup, duration time.Duration,
 		}()
 	}
 	wg.Wait()
-	probes.Wait()
 
 	var kept []float64
 	r := result{}
@@ -200,6 +168,5 @@ func load(url string, rate float64, bursty bool, warmup, duration time.Duration,
 	sort.Float64s(kept)
 	r.P50, r.P99 = kept[len(kept)/2], kept[len(kept)*99/100]
 	r.Within /= float64(r.Sent)
-	r.CPUMilli = (cpuAfter - cpuBefore) / measured[1].Sub(measured[0]).Seconds() * 1000
 	return json.NewEncoder(os.Stdout).Encode(r)
 }

@@ -93,7 +93,7 @@ type Row struct {
 	// Request is the declared request in nominal units, for weighting.
 	Request float64
 
-	Mean, P50, P90, P95, P99, Max float64
+	Mean, StdDev, P50, P90, P95, P99, Max float64
 
 	// NeedMean and NeedPeak are the smallest feasible requests on the held-out
 	// period judged by step means and by the peaks within steps.
@@ -258,7 +258,7 @@ func row(
 	r := Row{
 		Dataset: set.Manifest.Dataset, ID: c.ID, Group: c.Group, Stratum: c.Stratum, Half: trace.Half(c.Group),
 		Episode: e.Name, Resource: fit.Resource, FitOn: fitOn, Request: request,
-		Mean: st.Mean / request, P50: st.P50 / request, P90: st.P90 / request,
+		Mean: st.Mean / request, StdDev: st.StdDev / request, P50: st.P50 / request, P90: st.P90 / request,
 		P95: st.P95 / request, P99: st.P99 / request, Max: st.Max / request,
 		VPA: vpa / request, DefaultDecision: old.Decision,
 		Default: deployed(old) / request, Revised: deployed(revised) / request,
@@ -306,7 +306,7 @@ func WriteCSV(w io.Writer, rows []Row) error {
 	cw := csv.NewWriter(w)
 	if err := cw.Write([]string{
 		"dataset", "id", "group", "stratum", "half", "episode", "resource", "fit_on", "request",
-		"mean", "p50", "p90", "p95", "p99", "max", "need_mean", "need_peak", "fit_censored", "eval_censored",
+		"mean", "stddev", "p50", "p90", "p95", "p99", "max", "need_mean", "need_peak", "fit_censored", "eval_censored",
 		"default", "default_decision", "revised", "vpa", "unserved_default", "unserved_revised", "unserved_vpa",
 	}); err != nil {
 		return err
@@ -321,7 +321,7 @@ func WriteCSV(w io.Writer, rows []Row) error {
 	for _, r := range rows {
 		if err := cw.Write([]string{
 			r.Dataset, r.ID, r.Group, r.Stratum, strconv.Itoa(r.Half), r.Episode, string(r.Resource), r.FitOn, f(r.Request),
-			f(r.Mean), f(r.P50), f(r.P90), f(r.P95), f(r.P99), f(r.Max), f(r.NeedMean), f(r.NeedPeak), b(r.FitCensored), b(r.EvalCensored),
+			f(r.Mean), f(r.StdDev), f(r.P50), f(r.P90), f(r.P95), f(r.P99), f(r.Max), f(r.NeedMean), f(r.NeedPeak), b(r.FitCensored), b(r.EvalCensored),
 			f(r.Default), string(r.DefaultDecision), f(r.Revised), f(r.VPA), f(r.UnservedDefault), f(r.UnservedRevised), f(r.UnservedVPA),
 		}); err != nil {
 			return err
