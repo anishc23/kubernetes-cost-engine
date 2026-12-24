@@ -220,8 +220,13 @@ func buildService(cfg config.Config, log *logAdapter) (*api.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return api.NewService(discoverer, promClient, engine, estimator,
-		api.Options{Concurrency: cfg.Analysis.Concurrency, QueryStep: cfg.Prometheus.Step.D()}, log, m), nil
+	nodeType, err := cfg.NodeType()
+	if err != nil {
+		return nil, err
+	}
+	return api.NewService(discoverer, promClient, engine, estimator, api.Options{
+		Concurrency: cfg.Analysis.Concurrency, QueryStep: cfg.Prometheus.Step.D(), NodeType: &nodeType,
+	}, log, m), nil
 }
 
 func printRecommendationTable(snap api.Snapshot, minSavings float64) error {
@@ -255,6 +260,10 @@ func printRecommendationTable(snap api.Snapshot, minSavings float64) error {
 	fmt.Printf("  current:     $%.2f/month\n", s.CurrentMonthlyUSD)
 	fmt.Printf("  recommended: $%.2f/month\n", s.RecommendedMonthlyUSD)
 	fmt.Printf("  savings:     $%.2f/month (%.1f%%)\n", s.MonthlySavingsUSD, s.SavingsFraction*100)
+	if n := snap.Nodes; n != nil {
+		fmt.Printf("  whole nodes: %d -> %d %s if these pods were repacked, saving $%.2f/month\n",
+			n.NodesCurrent, n.NodesRecommended, n.InstanceType, n.MonthlySavingsUSD)
+	}
 	fmt.Printf("  decisions:   %d decrease, %d increase, %d no change, %d blocked, %d insufficient data\n",
 		s.Decreases, s.Increases, s.NoChanges, s.Blocked, s.InsufficientData)
 	// The caveat is printed every time, not hidden in documentation: a savings

@@ -38,6 +38,7 @@ type Service struct {
 	// queryStep is the resolution requested from Prometheus.
 	queryStep time.Duration
 	applier   *apply.Controller
+	nodeType  *cost.InstanceType
 
 	mu       sync.RWMutex
 	snapshot Snapshot
@@ -53,6 +54,9 @@ type Snapshot struct {
 	Workloads       []model.Workload               `json:"-"`
 	Recommendations []model.WorkloadRecommendation `json:"recommendations"`
 	Summary         cost.Summary                   `json:"summary"`
+	// Nodes is the same change expressed in whole nodes. Nil when no node type is
+	// configured.
+	Nodes *cost.NodeEstimate `json:"nodes,omitempty"`
 	PolicyID        string                         `json:"policy_id"`
 	// Errors records per-workload failures. A cycle that could not analyse some
 	// workloads still publishes the rest, but the omissions must be visible
@@ -76,6 +80,8 @@ type Options struct {
 	// Applier, when set, writes eligible recommendations back to the cluster
 	// after each cycle. Nil means recommendation-only.
 	Applier *apply.Controller
+	// NodeType, when set, adds a node-level estimate to each snapshot.
+	NodeType *cost.InstanceType
 }
 
 // NewService builds the analysis service.
@@ -93,7 +99,7 @@ func NewService(
 		discoverer: d, source: s, engine: e, estimator: est,
 		log: log, metrics: m,
 		concurrency: opts.Concurrency, queryStep: opts.QueryStep,
-		applier: opts.Applier,
+		applier: opts.Applier, nodeType: opts.NodeType,
 	}
 }
 
@@ -178,6 +184,11 @@ func (s *Service) Analyze(ctx context.Context) error {
 		PolicyID:        s.engine.Policy().PolicyID(),
 		Errors:          errs,
 		Ready:           true,
+	}
+
+	if s.nodeType != nil {
+		n := cost.EstimateNodes(recs, *s.nodeType)
+		snap.Nodes = &n
 	}
 
 	s.mu.Lock()

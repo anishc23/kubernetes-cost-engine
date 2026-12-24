@@ -149,7 +149,11 @@ func run() error {
 		return fmt.Errorf("prometheus: %w", err)
 	}
 
-	opts := api.Options{Concurrency: cfg.Analysis.Concurrency, QueryStep: cfg.Prometheus.Step.D()}
+	nodeType, err := cfg.NodeType()
+	if err != nil {
+		return err
+	}
+	opts := api.Options{Concurrency: cfg.Analysis.Concurrency, QueryStep: cfg.Prometheus.Step.D(), NodeType: &nodeType}
 	if cfg.Analysis.Apply {
 		opts.Applier = apply.New(discoverer, apply.Options{
 			MaxDecreaseFraction: cfg.Analysis.ApplyMaxDecreaseFraction,

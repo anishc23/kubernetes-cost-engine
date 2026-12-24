@@ -346,6 +346,15 @@ func (c Config) CostModel() (cost.Model, error) {
 	return cost.DeriveModel(it, share)
 }
 
+// NodeType is the instance type used for node-level estimates.
+func (c Config) NodeType() (cost.InstanceType, error) {
+	name := c.Cost.InstanceType
+	if name == "" {
+		name = "m5.xlarge"
+	}
+	return cost.InstanceByName(name)
+}
+
 // KubeOptions converts the Kubernetes section into discovery options.
 func (c Config) KubeOptions() kube.Options {
 	return kube.Options{

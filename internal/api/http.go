@@ -373,6 +373,7 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 		"generated_at": snap.GeneratedAt,
 		"policy_id":    snap.PolicyID,
 		"summary":      snap.Summary,
+		"nodes":        snap.Nodes,
 		"errors":       len(snap.Errors),
 		"cost_model_caveat": "Allocation-based estimate: it prices reserved capacity, not cloud invoices. " +
 			"Realising a saving requires the freed capacity to let the cluster run fewer nodes. See docs/cost-model.md.",
