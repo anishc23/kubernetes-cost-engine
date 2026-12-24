@@ -13,9 +13,9 @@ Ready-to-use descriptions at several lengths. Every number is measured.
 
 ## Short (GitHub description, ~250 characters)
 
-> Kubernetes resource right-sizing with resource-specific CPU/memory policies and
-> OOM-aware safety gates, plus a reproducible ground-truth study of 49,800
-> conditions showing that reliability constraints reverse the strategy ranking.
+> Right-sizes Kubernetes CPU and memory requests, and tests whether such advice can be
+> trusted: 49,800 simulated conditions and 6,704 production services from Google and
+> Alibaba traces.
 
 ---
 
@@ -84,9 +84,11 @@ Ready-to-use descriptions at several lengths. Every number is measured.
 > production traces from Google and Alibaba, with my hypotheses written down first, and
 > the replacement was too small for 5% and 13% of real services. What finally worked was
 > simpler than either: at the same failure rate, the observed maximum reserves less than
-> any percentile. One of my ablations also
-> turned out to be measuring nothing at all, and I report that too, because a
-> project whose experiments only ever confirm its design isn't measuring the design.
+> any percentile. Finally I measured response times on a busy node, and learned that
+> covering the CPU work is not the same as being fast: that took about twice the average
+> demand. One of my ablations also turned out to be measuring nothing at all, and I
+> report that too, because a project whose experiments only ever confirm its design isn't
+> measuring the design.
 >
 > Go, Python, client-go, Prometheus, Helm, kind. Tested at five levels, end-to-end
 > validated on a real cluster.

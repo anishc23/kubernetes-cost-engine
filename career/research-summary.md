@@ -86,6 +86,7 @@ Across 49,800 scored conditions:
 
 5. **CPU and memory fail on different workloads**, not merely to different
    degrees, which constrains any unified policy to the union of both failure sets.
+   This one did not survive the test on production traces, below.
 
 ## Methodological commitments
 
@@ -111,7 +112,7 @@ right-sizing with asymmetric CPU/memory handling is the Vertical Pod Autoscaler'
 design, not this project's.
 
 **Not claimed:** a novel algorithm, superiority over existing tools, or results from a
-live production cluster.
+live production cluster. The latency experiment used a synthetic service on a test cluster.
 
 ## On production workloads
 
@@ -129,8 +130,15 @@ committed beforehand ([report](../research/external_validation.md)).
 - **What cannot be known:** where usage is capped, demand is unobserved. Failure rates
   are therefore intervals, and for Alibaba's memory a wide one: 0.6% to 38.5%.
 
+## Over time, and as users would feel it
+
+- **Adapting did not help.** Replayed day by day, change detection and margins adapted online
+  did no better than a slightly larger margin ([report](../research/drift.md)).
+- **Capacity is not responsiveness.** On a contended Kubernetes node, a service with 25% more
+  CPU than its nominal demand answered 65% of requests within 100 ms, and needed twice the
+  demand to reach 99%. On an idle node, half was enough ([report](../research/live.md)).
+
 ## Next step
 
-A live deployment with latency measurement, or a recent Kubernetes trace that links OOM
-kills to containers. Either would replace a definition of failure based on resources
-with one based on what users experienced.
+A CPU criterion based on latency instead of unserved work, and a recent Kubernetes trace that
+links OOM kills to containers.
