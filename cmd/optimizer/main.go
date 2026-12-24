@@ -154,6 +154,12 @@ func run() error {
 		return err
 	}
 	opts := api.Options{Concurrency: cfg.Analysis.Concurrency, QueryStep: cfg.Prometheus.Step.D(), NodeType: &nodeType}
+	if cfg.Calibration.Enabled {
+		opts.Calibration = &api.Calibration{
+			TargetFailureRate: cfg.Calibration.TargetFailureRate,
+			Horizon:           cfg.Calibration.Horizon.D(),
+		}
+	}
 	if cfg.Analysis.Apply {
 		opts.Applier = apply.New(discoverer, apply.Options{
 			MaxDecreaseFraction: cfg.Analysis.ApplyMaxDecreaseFraction,

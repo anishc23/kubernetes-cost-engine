@@ -28,7 +28,6 @@ import (
 type Service struct {
 	discoverer kube.Discoverer
 	source     promapi.Source
-	engine     *recommender.Engine
 	estimator  *cost.Estimator
 	log        *slog.Logger
 	metrics    *metrics.Metrics
@@ -40,8 +39,14 @@ type Service struct {
 	applier   *apply.Controller
 	nodeType  *cost.InstanceType
 
+	calibration *Calibration
+	// configured is the policy as deployed; calibrated engines derive from it.
+	configured recommender.Policy
+
 	mu       sync.RWMutex
 	snapshot Snapshot
+	engine   *recommender.Engine
+	margins  map[string]MarginStatus
 }
 
 // Snapshot is an immutable view of one completed analysis cycle.
@@ -82,6 +87,9 @@ type Options struct {
 	Applier *apply.Controller
 	// NodeType, when set, adds a node-level estimate to each snapshot.
 	NodeType *cost.InstanceType
+	// Calibration, when set, replaces the policy's safety factors with margins
+	// backtested on the cluster's own workloads.
+	Calibration *Calibration
 }
 
 // NewService builds the analysis service.
@@ -100,6 +108,7 @@ func NewService(
 		log: log, metrics: m,
 		concurrency: opts.Concurrency, queryStep: opts.QueryStep,
 		applier: opts.Applier, nodeType: opts.NodeType,
+		calibration: opts.Calibration, configured: e.Policy(),
 	}
 }
 
@@ -108,6 +117,21 @@ func (s *Service) Snapshot() Snapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.snapshot
+}
+
+// Engine returns the engine in use, which calibration may replace between cycles.
+func (s *Service) Engine() *recommender.Engine {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.engine
+}
+
+// Margins reports the calibrated margins, or nil when calibration is off or has
+// not completed a cycle.
+func (s *Service) Margins() map[string]MarginStatus {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.margins
 }
 
 // Run executes analysis cycles until the context is cancelled.
@@ -151,7 +175,8 @@ func (s *Service) Analyze(ctx context.Context) error {
 	}
 	s.log.Info("discovered workloads", "count", len(workloads))
 
-	recs, errs := s.analyzeAll(ctx, workloads)
+	engine := s.Engine()
+	recs, errs, backtests := s.analyzeAll(ctx, engine, workloads)
 
 	// When nothing could be analysed the fault is in the metrics backend, not in
 	// the workloads. Publishing would replace a good snapshot with one that
@@ -181,7 +206,7 @@ func (s *Service) Analyze(ctx context.Context) error {
 		Workloads:       workloads,
 		Recommendations: recs,
 		Summary:         summary,
-		PolicyID:        s.engine.Policy().PolicyID(),
+		PolicyID:        engine.Policy().PolicyID(),
 		Errors:          errs,
 		Ready:           true,
 	}
@@ -194,6 +219,7 @@ func (s *Service) Analyze(ctx context.Context) error {
 	s.mu.Lock()
 	s.snapshot = snap
 	s.mu.Unlock()
+	s.recalibrate(backtests)
 
 	s.publishMetrics(snap)
 	s.log.Info("analysis complete",
@@ -208,13 +234,36 @@ func (s *Service) Analyze(ctx context.Context) error {
 	return nil
 }
 
+// recalibrate installs the margins for the next cycle.
+func (s *Service) recalibrate(backtests scores) {
+	if s.calibration == nil {
+		return
+	}
+	policy, status := s.calibration.next(s.configured, backtests)
+	engine, err := recommender.NewEngine(policy)
+	if err != nil {
+		s.log.Error("calibrated policy rejected, keeping the previous one", "error", err)
+		return
+	}
+	s.mu.Lock()
+	s.engine, s.margins = engine, status
+	s.mu.Unlock()
+	for resource, m := range status {
+		s.log.Info("safety margin", "resource", resource, "margin", m.Margin,
+			"calibrated", m.Calibrated, "workloads", m.Workloads)
+	}
+}
+
 // analyzeAll collects usage and produces recommendations, bounded by the
 // configured concurrency.
-func (s *Service) analyzeAll(ctx context.Context, workloads []model.Workload) ([]model.WorkloadRecommendation, []WorkloadError) {
+func (s *Service) analyzeAll(
+	ctx context.Context, engine *recommender.Engine, workloads []model.Workload,
+) ([]model.WorkloadRecommendation, []WorkloadError, scores) {
 	type result struct {
 		rec model.WorkloadRecommendation
 		err error
 		key string
+		bt  scores
 	}
 	results := make([]result, len(workloads))
 	sem := make(chan struct{}, s.concurrency)
@@ -233,12 +282,15 @@ func (s *Service) analyzeAll(ctx context.Context, workloads []model.Workload) ([
 			// snapshot until the next cycle.
 			w.Containers = append([]model.Container(nil), w.Containers...)
 			results[i].key = w.Key()
-			filled, err := s.collect(ctx, w)
+			filled, err := s.collect(ctx, w, engine.Policy().ObservationWindow)
 			if err != nil {
 				results[i].err = err
 				return
 			}
-			rec := s.engine.Recommend(filled)
+			rec := engine.Recommend(filled)
+			if s.calibration != nil {
+				results[i].bt = s.calibration.backtest(engine, filled)
+			}
 			s.estimator.Estimate(&rec)
 			results[i].rec = rec
 		}(i)
@@ -247,6 +299,7 @@ func (s *Service) analyzeAll(ctx context.Context, workloads []model.Workload) ([
 
 	var recs []model.WorkloadRecommendation
 	var errs []WorkloadError
+	var bt scores
 	for _, r := range results {
 		if r.err != nil {
 			// A workload that could not be analysed is reported, not dropped
@@ -256,13 +309,14 @@ func (s *Service) analyzeAll(ctx context.Context, workloads []model.Workload) ([
 			continue
 		}
 		recs = append(recs, r.rec)
+		bt.cpu = append(bt.cpu, r.bt.cpu...)
+		bt.memory = append(bt.memory, r.bt.memory...)
 	}
-	return recs, errs
+	return recs, errs, bt
 }
 
 // collect fills a workload's containers with their usage series.
-func (s *Service) collect(ctx context.Context, w model.Workload) (model.Workload, error) {
-	window := s.engine.Policy().ObservationWindow
+func (s *Service) collect(ctx context.Context, w model.Workload, window time.Duration) (model.Workload, error) {
 	podRegex := kube.PodRegexFor(w)
 
 	for i := range w.Containers {

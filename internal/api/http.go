@@ -381,11 +381,15 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
-	p := s.svc.engine.Policy()
-	writeJSON(w, http.StatusOK, map[string]any{
+	p := s.svc.Engine().Policy()
+	body := map[string]any{
 		"policy_id": p.PolicyID(),
 		"policy":    p,
-	})
+	}
+	if m := s.svc.Margins(); m != nil {
+		body["calibration"] = m
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func matchesDecision(rec model.WorkloadRecommendation, decision string) bool {

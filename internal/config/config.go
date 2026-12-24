@@ -23,13 +23,14 @@ import (
 
 // Config is the complete runtime configuration.
 type Config struct {
-	Log        LogConfig        `json:"log"`
-	Server     ServerConfig     `json:"server"`
-	Kubernetes KubernetesConfig `json:"kubernetes"`
-	Prometheus PrometheusConfig `json:"prometheus"`
-	Policy     PolicyConfig     `json:"policy"`
-	Cost       CostConfig       `json:"cost"`
-	Analysis   AnalysisConfig   `json:"analysis"`
+	Log         LogConfig         `json:"log"`
+	Server      ServerConfig      `json:"server"`
+	Kubernetes  KubernetesConfig  `json:"kubernetes"`
+	Prometheus  PrometheusConfig  `json:"prometheus"`
+	Policy      PolicyConfig      `json:"policy"`
+	Cost        CostConfig        `json:"cost"`
+	Analysis    AnalysisConfig    `json:"analysis"`
+	Calibration CalibrationConfig `json:"calibration"`
 }
 
 type LogConfig struct {
@@ -109,6 +110,16 @@ type CostConfig struct {
 	Region           string  `json:"region"`
 }
 
+// CalibrationConfig replaces the fixed safety factors with margins backtested on
+// the cluster's own workloads.
+type CalibrationConfig struct {
+	Enabled bool `json:"enabled"`
+	// TargetFailureRate is the share of workloads allowed to outgrow their request
+	// within Horizon.
+	TargetFailureRate float64           `json:"target_failure_rate"`
+	Horizon           humanize.Duration `json:"horizon"`
+}
+
 type AnalysisConfig struct {
 	// Interval is how often a full analysis cycle runs.
 	Interval humanize.Duration `json:"interval"`
@@ -180,7 +191,8 @@ func Default() Config {
 			MaxMemoryBurstiness: p.MaxMemoryBurstiness,
 			MinRelativeChange:   p.MinRelativeChange,
 		},
-		Cost: CostConfig{InstanceType: "m5.xlarge", CPUCostShare: cost.CPUCostShare},
+		Calibration: CalibrationConfig{TargetFailureRate: 0.05, Horizon: humanize.Duration(48 * time.Hour)},
+		Cost:        CostConfig{InstanceType: "m5.xlarge", CPUCostShare: cost.CPUCostShare},
 		Analysis: AnalysisConfig{
 			Interval:                 humanize.Duration(15 * time.Minute),
 			Concurrency:              8,
@@ -233,6 +245,16 @@ func (c Config) Validate() error {
 	}
 	if c.Analysis.ApplyMaxDecreaseFraction < 0 || c.Analysis.ApplyMaxDecreaseFraction >= 1 {
 		problems = append(problems, "analysis.apply_max_decrease_fraction must be in [0,1)")
+	}
+	if c.Calibration.Enabled {
+		if r := c.Calibration.TargetFailureRate; r <= 0 || r >= 1 {
+			problems = append(problems, "calibration.target_failure_rate must be in (0,1)")
+		}
+		// The backtest fits on what precedes the horizon and needs at least as
+		// much history there.
+		if h := c.Calibration.Horizon.D(); h <= 0 || 2*h > c.Policy.ObservationWindow.D() {
+			problems = append(problems, "calibration.horizon must be positive and at most half of policy.observation_window")
+		}
 	}
 	if c.Analysis.ApplyMaxPerCycle < 1 {
 		problems = append(problems, "analysis.apply_max_per_cycle must be at least 1")

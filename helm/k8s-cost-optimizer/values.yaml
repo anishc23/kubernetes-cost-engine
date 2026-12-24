@@ -110,6 +110,17 @@ policy:
   # full rollout, and a tool that emits such advice trains operators to ignore it.
   minRelativeChange: 0.10
 
+# Derive the safety factors from the cluster's own history instead of using the
+# fixed ones above. Every cycle backtests each workload: how much larger than the
+# statistic did its request need to be over the last `horizon`? The margin is then
+# set so that at most targetFailureRate of workloads would have outgrown it. The
+# fixed factors stay in force until enough workloads have history (19 for 5%).
+# research/external_validation.md reports how well this worked on real traces.
+calibration:
+  enabled: false
+  targetFailureRate: 0.05
+  horizon: 48h
+
 cost:
   # Per-unit rates are derived from this instance's on-demand price. Override
   # with explicit rates below if you know your effective price.

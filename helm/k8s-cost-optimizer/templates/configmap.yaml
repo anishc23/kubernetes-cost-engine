@@ -49,6 +49,10 @@ data:
       memory_gib_hour_usd: {{ .Values.cost.memoryGibHourUsd }}
       provider: {{ .Values.cost.provider | quote }}
       region: {{ .Values.cost.region | quote }}
+    calibration:
+      enabled: {{ .Values.calibration.enabled }}
+      target_failure_rate: {{ .Values.calibration.targetFailureRate }}
+      horizon: {{ .Values.calibration.horizon | quote }}
     analysis:
       interval: {{ .Values.analysis.interval | quote }}
       concurrency: {{ .Values.analysis.concurrency }}
