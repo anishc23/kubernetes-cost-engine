@@ -16,6 +16,8 @@ status; `make status` regenerates it.
 >   traces (1.4 billion rows); two of five simulation findings examined did not transfer.
 > - Showed that at an equal 5% failure rate the observed maximum reserves less capacity
 >   than any percentile, for CPU and memory on both traces.
+> - Measured on a real, contended Kubernetes node that covering the CPU work is not enough
+>   for prompt responses, which took about twice the average demand.
 > - Refuted the project's own default policy, which was 100% reliable in simulation but
 >   too small for 13% of Alibaba services; its replacement failed for 4.1% of held-out
 >   services.
@@ -42,7 +44,7 @@ status; `make status` regenerates it.
 >   finding that snapshots kept raw samples alive; benchmarked cycles of 10,000.
 > - Benchmarked the production queries against a real Prometheus, which showed that
 >   recording rules give 2x rather than the assumed order of magnitude.
-> - Audited the code against its documentation and fixed eight defects, including one that
+> - Audited the code against its documentation and fixed nine defects, including one that
 >   sized N-replica workloads at N times their need.
 
 **Short:**
@@ -74,8 +76,9 @@ status; `make status` regenerates it.
 | Maximum cheapest at equal reliability | `analysis/tables/trace_equal_reliability.csv` |
 | 13% and 4.1% | `analysis/tables/trace_revision.csv`, `trace_strategies.csv` |
 | Two of five findings did not transfer | README table; H1, H3, H4, H6, H7 in `research/external_validation.md` |
+| Twice the average demand | `research/live.md`; one synthetic service on one machine |
 | 662 MB to 3 MB, 10,000 workloads, 2x from recording rules | `docs/performance.md` |
-| Eight defects | `docs/audit.md` |
+| Nine defects | `docs/audit.md` |
 
 **Do not claim:** savings in money, results from a live production cluster, a novel
 algorithm, that conformal right-sizing is new, or that this is better than VPA. The
