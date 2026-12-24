@@ -350,7 +350,7 @@ func buildEvidence(pods []corev1.Pod) map[string]map[string]model.RestartEvidenc
 
 func isOOM(t *corev1.ContainerStateTerminated) bool {
 	// Any SIGKILL counts, whatever the reason says. The kubelet does not always label a
-	// kill for memory: in research/live.md it reported 2 of 30 as "Error" with exit
+	// kill for memory: in research/live.md it reported 3 of 46 as "Error" with exit
 	// code 137. The price is that a container killed for another reason, such
 	// as ignoring SIGTERM, also has its memory reduction withheld. That is the cheaper
 	// mistake.

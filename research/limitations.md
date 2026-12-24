@@ -40,6 +40,10 @@ automatically. Doing so would require a classifier whose errors would have to be
 characterised before it could be trusted — deliberately not built, since an
 interpretable engine that declines is more useful than an opaque one that guesses.
 
+**It knows nothing about latency.** A CPU recommendation is meant to cover the work, not to
+keep responses fast. On a contended node that took about twice the average demand in the
+[live experiment](live.md).
+
 ## The cost model
 
 **It is an allocation-based estimate, not a bill.** It prices reserved capacity at

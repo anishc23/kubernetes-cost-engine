@@ -151,6 +151,11 @@ traces-analysis: venv ## Regenerate trace tables, figures and explorer data from
 	$(PYTHON) analysis/scripts/traces.py
 	$(PYTHON) analysis/scripts/explorer_data.py
 
+.PHONY: live-experiment
+live-experiment: venv ## Measure latency against requests on a temporary kind cluster (35 min, needs Docker)
+	$(PYTHON) scripts/live_experiment.py
+	$(PYTHON) analysis/scripts/live.py
+
 .PHONY: status
 status: venv ## Regenerate career/project-status.pdf from measured values
 	$(PYTHON) scripts/status_pdf.py

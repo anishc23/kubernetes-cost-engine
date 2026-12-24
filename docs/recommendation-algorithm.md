@@ -126,6 +126,10 @@ If you prefer more savings and can tolerate more failures, choose a percentile a
 set `maxCpuBurstiness`. The [explorer](https://anishc23.github.io/kubernetes-cost-engine/)
 shows the trade for each.
 
+**For services with latency goals on busy nodes, the default CPU margin is too small.** In
+the [live experiment](../research/live.md) prompt responses took about twice the average
+demand. Raise `cpuSafetyFactor`, or scale such services on latency.
+
 Memory has a larger margin than CPU because the consequence is a kill rather than a
 delay. The observed maximum is an estimate of the next period's peak, not a bound on
 it: with no margin, 24% of Google's services outgrew it within two days.

@@ -13,7 +13,7 @@ not presented for review before the first fixes were made.
 | Implemented | Comparison of code and documentation; re-run of all ten experiments; fixes for the defects found |
 | Changed | Usage taken per replica instead of summed; outages keep the last result; apply mode connected and bounded; raw samples no longer retained |
 | Tests | One failing test per defect, then the full suite |
-| Results | All 49,800 records identical, byte for byte. Eight defects ([audit.md](audit.md)), the last found in phase 5 |
+| Results | All 49,800 records identical, byte for byte. Nine defects ([audit.md](audit.md)), two of them found later, while writing the API reference and by the live experiment |
 | Remaining | A defect that neither contradicts the documentation nor fails a test would not have been found this way |
 | Criteria met | Yes |
 

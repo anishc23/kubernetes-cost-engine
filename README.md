@@ -73,6 +73,14 @@ committed beforehand](research/external_validation_protocol.md):
 day](research/drift.md), did no better than a slightly larger margin. The failures left
 over happen on the day a service changes, before its history shows anything.
 
+**What users would feel.** All of this counts capacity, not response times. In a [live
+experiment](research/live.md) on a fully busy node, a service with 25% more CPU than its
+nominal demand answered only 65% of requests within 100 ms; it took twice the demand to
+reach 99%. On an idle node, half the demand was enough. The CPU default suits work that can
+wait. Latency-sensitive services on busy nodes need a larger factor.
+
+![Latency against the CPU request](analysis/figures/fig17_live.png)
+
 **And one thing that cannot be known.** 38% of Alibaba's applications touched their
 memory limit. What they needed is not in the data, so their memory failure rate is
 reported as "0.6% to 38.5%".
@@ -241,6 +249,7 @@ study, or [`docs/architecture.md`](docs/architecture.md) for the system.
 [External validation](research/external_validation.md) and its
 [protocol](research/external_validation_protocol.md) ·
 [Drift study](research/drift.md) ·
+[Live experiment](research/live.md) ·
 [Datasets](research/datasets.md) ·
 [Technical report](research/technical_report.md) ·
 [Methodology](research/methodology.md) ·
@@ -261,7 +270,8 @@ study, or [`docs/architecture.md`](docs/architecture.md) for the system.
 [Cost model](docs/cost-model.md) ·
 [Failure modes](docs/failure-modes.md) ·
 [Troubleshooting](docs/troubleshooting.md) ·
-[Audit](docs/audit.md)
+[Audit](docs/audit.md) ·
+[Phase reports](docs/phase-reports.md)
 
 ---
 
@@ -277,8 +287,8 @@ reports a narrower but honest result:
   different point and corrects itself continuously, which this evaluation does not
   credit.
 - **Not validated in production.** The traces are real but historical (2011 and 2018).
-  Nothing here was measured on a live production cluster, and neither trace says
-  whether anyone noticed a failure.
+  Nothing here was measured on a live production cluster. The latency
+  experiment ran on one laptop with one synthetic service.
 - **Not a cloud bill.** Savings are reserved capacity, with a separate estimate of how
   many whole nodes that would free.
 

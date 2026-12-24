@@ -74,6 +74,9 @@ policy:
   # These values are experimental results, not preferences. On two production
   # traces, sizing CPU from the observed maximum cost less than any percentile at
   # the same reliability. See research/external_validation.md.
+  #
+  # The CPU default covers the work, not response times. For services with latency goals on
+  # busy nodes use a cpuSafetyFactor of about 2 (research/live.md).
   cpuStrategy: max
   memoryStrategy: max
   cpuSafetyFactor: 1.10

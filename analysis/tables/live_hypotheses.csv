@@ -1,0 +1,6 @@
+hypothesis,supported,evidence
+L1,False,"request 200m, obtained 341m; request 320m, obtained 364m"
+L2,True,p99 at x0.5 is 1.03 times that at x2.0
+L3,False,4.0% within 100 ms at x1.1; 99% first reached at x2
+L4,True,8.2% within 100 ms at x1.1; 99% first reached at none tested
+L5,True,"killed: 5/5 at x0.8, 5/5 at x0.9, 5/5 at x0.95, 1/5 at x1, 0/5 at x1.05, 0/5 at x1.1, 0/5 at x1.25"

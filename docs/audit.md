@@ -13,7 +13,7 @@ what the code produces.
 ## Defects
 
 The code was compared with its documentation, claim by claim. Defects 1 to 6 and 8 were
-each reproduced by a failing test first, defect 7 by a scanner.
+each reproduced by a failing test first, 7 by a scanner and 9 on a live cluster.
 
 | | Defect | Consequence | Status |
 |---|---|---|---|
@@ -25,6 +25,7 @@ each reproduced by a failing test first, defect 7 by a scanner.
 | 6 | The throttling ratio divided by at least 1 | Throttling was understated for mostly idle containers | Fixed |
 | 7 | 15 reachable vulnerabilities in the Go standard library | Outdated toolchain, no scanning | Fixed, now scanned in CI |
 | 8 | The API left out workloads that needed *more* resources, since their savings are negative | The workloads most in need of attention were invisible by default. Found later, while writing the API reference. | Fixed |
+| 9 | A container killed for memory was only recognised if the kubelet labelled it `OOMKilled` | The kubelet omitted the label for 3 of 46 kills in the [live experiment](../research/live.md), so the memory of a failing container could have been reduced. Found by that experiment. | Fixed |
 
 Defect 1 is the instructive one. It had tests, but they checked the shape of the
 query rather than its meaning, and its error was always on the safe side, so
@@ -86,7 +87,8 @@ published as a plan beforehand.
 | 7 | Savings in whole nodes | E | Low | | Reports zero when no node is freed | Read as a forecast | Done |
 | 8 | Results explorer | Both | Medium | 2 | Usable without installing anything | Effort spent on looks | Done |
 | 9 | Following workload changes | R | Medium | 2 | Beats a larger margin | No signal in the data | Tested, **not** worth building in |
-| 10 | Live deployment with latency measurement | R | High | A cluster and its users | Failures defined by users' experience | | Open |
+| 10 | Measure latency on a real node | R | Medium | | The replay model confirmed or corrected | One machine is not production | Done: the CPU margin is too small for latency-sensitive services on busy nodes |
+| 11 | Production deployment | R | High | A cluster with users | Failures defined by users' experience | | Open |
 
 ## What was considered and declined
 

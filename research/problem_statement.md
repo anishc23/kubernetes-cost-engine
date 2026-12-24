@@ -31,6 +31,9 @@ Write $\eta$ for the smallest feasible request on $H$. If $u$ never reaches $c$ 
 $H$, then $\eta$ is known. If it does, only $\eta \ge \max_H u$ is known, and whether
 a request at or above $c$ would have sufficed cannot be determined.
 
+This is a statement about capacity. It does not say how long anyone waits: work served late
+is still served. The [live experiment](live.md) measures that difference.
+
 ## Two ways to get an answer
 
 | | Demand | What a failure rate means |

@@ -202,6 +202,19 @@ saved with 15% of services short, against 47.5% and 2.5%. That's not VPA being w
 It aims at the 90th percentile and corrects itself continuously, which a one-shot
 evaluation gives it no credit for.
 
+**Did you ever measure what users would feel?**
+
+Yes, on a real node with a controlled experiment, and it was the most sobering result. My
+criterion is about capacity: at most 1% of CPU work unserved. On a fully contended node, a
+service sized 25% above its nominal demand met that and still answered only 65% of requests
+within 100 ms. It took twice the demand to reach 99%. That's queueing: waiting time explodes
+well before you run out of capacity. On an idle node, half the demand was enough, because a
+request is a share, not a cap.
+
+So my default is right for work that can wait and too tight for latency-sensitive services on
+busy nodes, and the documentation says so. I ran it twice, because the first time my
+instruments were wrong: I'd asked an overloaded server for its own CPU usage.
+
 **Your traces record usage, not demand. Isn't that the problem you started with?**
 
 Yes, so I report intervals. In Google's trace usage could exceed the request, so

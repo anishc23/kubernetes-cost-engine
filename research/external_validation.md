@@ -29,6 +29,10 @@ in `analysis/tables/trace_*.csv`; `make traces-analysis` regenerates them.
    Alibaba's applications touched their memory limit during the evaluation period.
    What they needed is unknown.
 
+6. **Failure here means too little capacity, not slow responses.** A later
+   [live experiment](live.md) found that on a busy node a service needs roughly twice its
+   average CPU demand to respond promptly, far more than any default here gives it.
+
 ## How to read the results
 
 A method turns four days of history into a request. It **fails** on a service if the
@@ -143,7 +147,8 @@ differs:
 
 ![Cost at equal reliability](../analysis/figures/fig15_equal_reliability.png)
 
-The maximum is cheapest in all four cases. The gap is large for Google's CPU (54%
+The maximum is cheapest in all four cases, also against the mean plus three standard
+deviations, a rule in the spirit of SHOWAR ([related work](related_work.md)). The gap is large for Google's CPU (54%
 saved against 27% for p99), and small for Alibaba's memory (21% against 20%, with
 overlapping intervals).
 

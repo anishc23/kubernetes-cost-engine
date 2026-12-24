@@ -183,6 +183,8 @@ def build():
          "Split conformal margins met a 5% target on average over 500 random splits (4.9%). Under drift over time one case reached 13.9% at a 10% target; moved between clusters, 24%."],
         ["Adapting to change did not pay off",
          "Replayed day by day under a second protocol, change detection and online margin adaptation did no better than a slightly larger margin. The failures left over fall on the day a service changes."],
+        ["Capacity is not responsiveness",
+         "In a controlled experiment on a real, fully busy Kubernetes node, a service with 25% more CPU than its nominal demand answered 65% of requests within 100 ms; 99% took twice the demand. On an idle node half was enough. The CPU default suits work that can wait."],
         ["Some questions cannot be answered from usage data",
          f"38% of Alibaba services touched their memory limit, so the memory failure rate there is an interval: {fail(strat.loc[(A, 'memory', 'revised default')].iloc[0])}."],
     ], (0.3, 0.7)))
@@ -208,7 +210,7 @@ def build():
         ["Recommendation engine", "Statistical strategies separated from an ordered chain of safety gates (data sufficiency, OOM evidence, usage above request, instability, floor, minimum change). The same code runs in production, simulation and the trace study."],
         ["Kubernetes and Prometheus", "client-go discovery with owner resolution and OOM evidence; range queries over the busiest replica; bounded retries; the last good result is kept through an outage."],
         ["Writes to the cluster", "Off by default. Needs two settings and a label per workload; bounded by step size, changes per cycle and cooldown; dry-run first; rejected if the workload was edited meanwhile. Tested on a real API server."],
-        ["Cost", "Reserved capacity priced from instance rates, plus a node-packing estimate that reports zero when no machine is freed."],
+        ["Cost", "Reserved capacity priced from instance rates, for 11 AWS and Azure regions, plus estimates of whole nodes freed by repacking and by the cluster autoscaler."],
         ["Research", f"Workload simulator with known demand; ingestion of two public cluster traces ({rows_read / 1e9:.1f} billion rows); VPA's algorithm reimplemented and checked against the upstream module; conformal calibration, also available in production."],
         ["Interfaces", "REST API, koctl CLI, Prometheus metrics, Grafana dashboard, interactive results explorer."],
     ], (0.24, 0.76)))
@@ -218,7 +220,7 @@ def build():
         ("Coverage", f"{min(core.values()):.0f}% to {max(core.values()):.0f}% across packages with tests, {cov.get('kube', 0):.0f}% for the Kubernetes client: " + ", ".join(f"{k} {v:.0f}" for k, v in sorted(cov.items()))),
         ("Evaluation data", f"{n:,} simulated conditions; {services[G]:,} Google jobs and {services[A]:,} Alibaba applications"),
         ("Performance", "Full cycle for 10,000 workloads: 14.5 s of optimizer time and 182 MB peak heap, against a stand-in for Prometheus. Memory kept between cycles at 1,000 workloads cut from 662 MB to about 3 MB. A real Prometheus on 4 CPUs answers 350 to 660 of these queries per second."),
-        ("Audit", "Code checked against its documentation; eight defects found and fixed, among them N-replica workloads sized at N times their need (docs/audit.md)"),
+        ("Audit", "Code checked against its documentation; nine defects found and fixed, among them N-replica workloads sized at N times their need (docs/audit.md)"),
     ]))
 
     s += section("6. CV bullets", Paragraph("Choose two to four. Longer versions and sources: career/resume-bullets.md.", small))
@@ -230,6 +232,7 @@ def build():
         ]),
         ("Research and graduate applications", [
             f"Evaluated Kubernetes right-sizing on {n:,} simulated conditions and {total:,} services from Google and Alibaba traces, with pre-registered hypotheses and failure rates bounded where usage is censored.",
+            "Measured on a real Kubernetes node that CPU sized to cover the work still leaves requests queueing: prompt responses took about twice the average demand.",
             "Showed that at an equal failure rate the observed maximum reserves less capacity than any percentile, for CPU and memory on both traces.",
             f"Refuted the project's own simulation-validated policy on production data and replaced it, cutting held-out failures from {pct(held(A, 'default').fail_lo)} to {pct(held(A, 'revised').fail_lo)} (Alibaba) and {pct(held(G, 'default').fail_lo)} to {pct(held(G, 'revised').fail_lo)} (Google).",
         ]),
@@ -244,13 +247,14 @@ def build():
         ["Safe to say", "Do not claim"],
         ["Evaluated on historical production traces from Google (2011) and Alibaba (2018)", "Validated or deployed in production, or used by anyone"],
         ["Reserved capacity saved", "Money saved"],
+        ["Latency measured in a controlled experiment on a kind cluster", "Latency or reliability improved for real users"],
         ["An evaluation method and an empirical study", "A novel algorithm. Conformal right-sizing exists already (arXiv:2607.24773)"],
         ["Compared with VPA's algorithm on identical data", "Better than VPA: it saves more and fails more, by design"],
         ["Benchmarked at 10,000 workloads against a stand-in", "Run on a real cluster of that size"],
     ], (0.5, 0.5)))
 
     s += section("8. Open", *bullets([
-        "No live deployment, and no measure of latency or user impact.",
+        "No production deployment. Latency was measured with one synthetic service on one machine.",
         "The traces are old and cover long-lived services only. A recent Kubernetes trace with OOM events would settle the memory question.",
         "Many failures come from services moving to a new level, and usage history gives no warning. Reacting within minutes, for example with in-place resizing, is the next thing to study.",
     ]))

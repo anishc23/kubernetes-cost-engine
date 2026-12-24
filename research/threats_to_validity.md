@@ -85,6 +85,11 @@ measurable consequence and RQ2 becomes unanswerable. But this means the CPU
 findings apply most directly to busy clusters, which is also where cost
 optimisation is most often pursued.
 
+**Tested since.** The [live experiment](live.md) put this assumption on a real node. Under
+contention a container got roughly its share when moderately short of CPU, and up to 2.3
+times as much when far short. On an idle node the request had no effect. It also showed what the model
+leaves out: requests that barely cover the work still produce long queues.
+
 **Memory.** Replay sets limit = request (Guaranteed QoS). For Burstable pods
 without a memory limit, a container is killed only under node pressure, so the
 reported OOM rates are again an **upper bound**. Findings are exact for Guaranteed
@@ -157,6 +162,9 @@ means it could affect which resource a strategy appears to help most. It does no
 affect the reliability findings, which contain no pricing at all.
 
 ### Utilisation is not performance
+
+*The [live experiment](live.md) shows how large this gap is: at a request 10% above nominal
+demand, a contended service answered 4% of requests within 100 ms.*
 
 The study measures throttling and kills, which are proxies for what operators
 actually care about: latency and error rates. A workload can be throttled without
