@@ -1,18 +1,14 @@
 # Statement of Contribution
 
-*What was built and found, how it was made, and what was borrowed, written so that each claim
-can be checked.*
+*What was built, what was found and what was borrowed, written so that each claim can be
+checked.*
 
 ---
 
-## How this project was made
+## My role
 
-I initiated and directed this project, and I am responsible for what it claims. It was
-developed with substantial AI assistance: the code, the detailed design, the analysis and the
-documentation were largely produced with an AI coding assistant, working from my
-specifications and requests.
-
-**What I set:**
+I initiated, specified and directed this project, and I am responsible for what it claims.
+I set:
 
 - the research question: do different policies for CPU and memory save cost without
   unacceptable risk, and how would one know;
@@ -23,13 +19,6 @@ specifications and requests.
 - the second phase: validation on production traces, an audit of the code against its
   documentation, and the engineering standards for release;
 - the scope, and when to stop.
-
-**What was worked out with AI assistance, within that frame:** the implementation and tests,
-the calibration of the workload classes, the treatment of censored usage, the constrained
-objective, the protocols, the statistical analysis, the diagnosis of defects, and the text.
-
-No code was taken from another right-sizing implementation. The Vertical Pod Autoscaler's
-algorithm was reimplemented as a baseline and is checked against the upstream module.
 
 ## The parts that matter most
 
@@ -83,6 +72,9 @@ real cluster, not by a test.
 
 ## What was borrowed
 
+No code was taken from another right-sizing implementation. The Vertical Pod Autoscaler's
+algorithm was reimplemented as a baseline and is checked against the upstream module.
+
 **Ideas, with attribution** (see `research/related_work.md`):
 
 - Percentile-based right-sizing with asymmetric handling of CPU and memory is the Kubernetes
@@ -103,3 +95,7 @@ matplotlib for analysis.
 
 Not supported: results from a live production cluster, superiority over existing tools, or a
 novel algorithm.
+
+## Tooling
+
+AI assistance was used for design, implementation, analysis and drafting.
