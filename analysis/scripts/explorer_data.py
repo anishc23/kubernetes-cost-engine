@@ -25,7 +25,7 @@ TITLES = {
     "H2": "a margin cannot rescue a statistic that misses the event",
     "H3": "the observed maximum is not an upper bound",
     "H4": "burstiness above 20 marks where p99 × 1.25 fails",
-    "H5": "the shipped default is reliable",
+    "H5": "the default at the time is reliable",
     "H6": "CPU and memory fail on different containers",
     "H7": "longer history is more reliable",
     "H8a": "a calibrated margin holds for other services",
@@ -79,6 +79,8 @@ def main():
         "margins": GRID,
         "traces": {ds: trace(ds) for ds in traces.DATASETS},
         "synthetic": synthetic(),
+        "equal": [{"dataset": r.dataset, "resource": r.resource, "base": r.base, "margin": R(r.margin), "saving": R(r.saving), "fail": R(r.fail_lo)}
+                  for r in pd.read_csv(common.TABLES_DIR / "trace_equal_reliability.csv").itertuples()],
         "titles": TITLES,
         "hypotheses": hyp.to_dict("records"),
     }

@@ -107,7 +107,10 @@ def strategies(data) -> pd.DataFrame:
             methods += [("shipped default", np.nan, d["default"]), ("revised default", np.nan, d["revised"]), ("VPA", np.nan, d["vpa"]),
                         ("no change", np.nan, np.ones(len(d))), ("oracle", np.nan, d["need"])]
             for name, m, r in methods:
-                rows.append({"dataset": ds, "resource": res, "method": name, "margin": m, **score(d, r)})
+                row = {"dataset": ds, "resource": res, "method": name, "margin": m, **score(d, r)}
+                if np.isnan(m) and name not in ("no change", "oracle"):
+                    row["saving_low"], row["saving_high"] = bootstrap(d, r, "saving")
+                rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -336,10 +339,10 @@ def fig_tradeoff(plt, data):
                 ax.plot(x, lo, color=common.COLOR_NEUTRAL if chosen else MUTED, lw=2 if chosen else 1.2, zorder=3 if chosen else 2)
                 if chosen:
                     ax.fill_between(x, lo, hi, color=common.COLOR_NEUTRAL, alpha=0.15, lw=0)
-                    for m in (1.0, 1.25, 2.0):
+                    for m, offset, ha in ((1.0, (7, -3), "left"), (2.0, (0, 7), "center")):
                         p = score(d, d[base] * m)
-                        ax.annotate(f"{base} ×{m:g}", (100 * p["saving"], 100 * p["fail_lo"]), xytext=(-6, 7),
-                                    textcoords="offset points", fontsize=7.5, ha="right", color="#333333")
+                        ax.annotate(f"{base} ×{m:g}", (100 * p["saving"], 100 * p["fail_lo"]), xytext=offset,
+                                    textcoords="offset points", fontsize=7.5, ha=ha, color="#333333")
                         ax.plot(100 * p["saving"], 100 * p["fail_lo"], "o", ms=5, color=common.COLOR_NEUTRAL, zorder=4)
             for name, r, mk in (("default at protocol time", d["default"], "X"), ("revised default", d["revised"], "D"), ("VPA", d["vpa"], "s"), ("perfect forecast", d["need"], "*")):
                 p = score(d, r)
@@ -373,6 +376,7 @@ def fig_coverage(plt, cov):
         ax.set_xticks(range(3), ["1%", "5%", "10%"])
         ax.set_xlabel("target failure rate")
         ax.set_title(f"{LABEL[ds]}: {'CPU' if res == 'cpu' else 'memory'}")
+    axes[0].set_ylim(-0.8, 30)
     axes[0].set_ylabel("containers that needed more (%)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.08))
@@ -380,7 +384,7 @@ def fig_coverage(plt, cov):
     common.save(fig, "fig13_conformal_coverage", """
 Failure rate of conformal margins against their target (black), by what they were
 calibrated on. Points are certain failures; lines are 95% Wilson intervals, extended
-upwards by unresolved cases.""")
+upwards by unresolved cases and cut at 30%.""")
 
 
 def fig_equal_reliability(plt, eq):
@@ -420,12 +424,13 @@ def fig_windows(plt, win):
         ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
         ax.minorticks_off()
         ax.set_xlabel(label)
-    axes[0].set_ylabel("failures of the shipped default (%)")
+    axes[0].set_ylabel("failures of the protocol default (%)")
     axes[0].legend()
     axes[1].set_title("Google only", fontsize=9)
     fig.tight_layout()
     common.save(fig, "fig14_trace_windows", """
-How often the shipped default was too small, by the length of history it was fitted
+How often the default at protocol time (CPU p99 x1.25, memory max x1.25) was too
+small, by the length of history it was fitted
 on (left, always judged on the same two days) and by how long the recommendation was
 left in place (right).""")
 

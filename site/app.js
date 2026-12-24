@@ -1,9 +1,12 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const pct = (v, digits = 0) => `${v < 0 ? "−" : ""}${(Math.abs(v) * 100).toFixed(digits)}%`;
+const pct = (v, digits = 0) => {
+  const s = (Math.abs(v) * 100).toFixed(digits);
+  return `${v < 0 && Number(s) !== 0 ? "−" : ""}${s}%`;
+};
 const names = { mean: "Mean", p50: "p50", p90: "p90", p95: "p95", p99: "p99", max: "Maximum" };
-const state = { ds: "google-2011", res: "memory", base: "max", m: 5 };
+const state = { ds: "google-2011", res: "cpu", base: "max", m: 2 };
 let data;
 
 const interval = (lo, hi) => (hi - lo < 0.0005 ? pct(lo, 1) : `${pct(lo, 1)} to ${pct(hi, 1)}`);
@@ -56,13 +59,13 @@ function chart(set) {
   const visible = points.filter((p) => p[0] > -0.6);
   const x0 = Math.floor(Math.min(...visible.map((p) => p[0])) * 10) / 10;
   const x1 = Math.ceil(Math.max(...visible.map((p) => p[0])) * 10) / 10;
-  const y1 = Math.max(0.1, Math.ceil(Math.max(...visible.map((p) => p[2])) * 10) / 10);
+  const step = 0.2;
+  const y1 = Math.ceil(Math.max(...visible.map((p) => p[2])) / step) * step;
   const x = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R);
   const y = (v) => H - B - (v / y1) * (H - T - B);
 
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Share of containers that needed more than the request, against request saved" });
-  for (let i = 0; i <= 5; i++) {
-    const v = (y1 * i) / 5;
+  for (let v = 0; v <= y1 + 1e-9; v += step) {
     svg.append(el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" }));
     svg.append(el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, pct(v)));
   }
@@ -178,6 +181,13 @@ fetch("data.json").then((r) => {
   segmented("base", Object.entries(names), "base");
   $("margin").max = d.margins.length - 1;
   $("margin").addEventListener("input", (e) => { state.m = Number(e.target.value); render(); });
+  const cell = (ds, res, base) => {
+    const r = d.equal.find((e) => e.dataset === ds && e.resource === res && e.base === base);
+    return `${pct(r.saving)} at ${r.margin.toFixed(2)}×`;
+  };
+  const cases = Object.entries(d.traces).flatMap(([ds, t]) => [["cpu", "CPU"], ["memory", "memory"]].map(([res, l]) => [ds, res, `${t.label}, ${l}`]));
+  table("equal", [["Statistic"], ...cases.map((c) => [c[2], "num"])],
+    Object.entries(names).map(([b, n]) => [b === "max" ? [n, "yes"] : n, ...cases.map(([ds, res]) => (b === "max" ? [cell(ds, res, b), "num yes"] : cell(ds, res, b)))]));
   table("hyp", [["Hypothesis"], ["Trace"], ["Resource"], ["Result"], ["Evidence"]],
     d.hypotheses.map((h) => [`${h.hypothesis}: ${d.titles[h.hypothesis]}`, d.traces[h.dataset].label, h.resource === "cpu" ? "CPU" : h.resource,
       [h.supported ? "✓ Held" : "✕ Refuted", h.supported ? "yes" : "no"], h.evidence]));

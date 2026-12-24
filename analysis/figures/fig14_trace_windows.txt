@@ -1,3 +1,4 @@
-How often the shipped default was too small, by the length of history it was fitted
+How often the default at protocol time (CPU p99 x1.25, memory max x1.25) was too
+small, by the length of history it was fitted
 on (left, always judged on the same two days) and by how long the recommendation was
 left in place (right).
