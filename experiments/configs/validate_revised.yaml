@@ -1,0 +1,26 @@
+# The CPU default chosen on production traces, checked against known ground truth.
+#
+# The traces chose max x1.10 because it was cheaper than any percentile at the same
+# failure rate. Traces record usage rather than demand, so the choice is confirmed
+# here where demand is known exactly. Same synthetic traces as main.yaml.
+name: validate_revised
+description: >
+  CPU max x1.10 with memory max x1.25, the default since the external validation.
+
+workloads: []
+cpu_strategies:    [max]
+memory_strategies: [max]
+observation_windows: [24h]
+safety_factors: [1.10]
+memory_safety_factors: [1.25]
+seeds: 10
+base_seed: 20250901
+trace_duration: 96h
+step: 30s
+evaluation_horizon: 24h
+percentile_method: linear
+
+feasibility:
+  max_oom_kills: 0
+  max_cpu_throttle_fraction: 0.01
+cost_instance: m5.xlarge

@@ -62,7 +62,7 @@ func TestEvaluationPeriodOnlyAffectsTheNeed(t *testing.T) {
 		return find(t, rows, "main", model.ResourceCPU, "mean")
 	}
 	a, b := run(200), run(700)
-	if a.Default != b.Default || a.VPA != b.VPA || a.Max != b.Max {
+	if a.Default != b.Default || a.Revised != b.Revised || a.VPA != b.VPA || a.Max != b.Max {
 		t.Errorf("held-out usage changed the recommendation: %+v vs %+v", a, b)
 	}
 	if math.Abs(a.NeedMean-0.198) > 1e-6 || math.Abs(b.NeedMean-0.693) > 1e-6 {

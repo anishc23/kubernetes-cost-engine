@@ -1,7 +1,7 @@
 """Analysis of the external-validation study on production traces.
 
 Reads experiments/results/traces/ and writes the tables, the verdict on each
-pre-registered hypothesis, and figures 12-14. The design is fixed by
+pre-registered hypothesis, and figures 12-15. The design is fixed by
 research/external_validation_protocol.md; anything beyond it is marked
 exploratory here and in the report.
 
@@ -104,7 +104,7 @@ def strategies(data) -> pd.DataFrame:
         for res in ("cpu", "memory"):
             d = pick(df, res)
             methods = [(b, m, d[b] * m) for b in BASES for m in MARGINS]
-            methods += [("shipped default", np.nan, d["default"]), ("VPA", np.nan, d["vpa"]),
+            methods += [("shipped default", np.nan, d["default"]), ("revised default", np.nan, d["revised"]), ("VPA", np.nan, d["vpa"]),
                         ("no change", np.nan, np.ones(len(d))), ("oracle", np.nan, d["need"])]
             for name, m, r in methods:
                 rows.append({"dataset": ds, "resource": res, "method": name, "margin": m, **score(d, r)})
@@ -182,6 +182,78 @@ def replicas() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# --- exploratory: decided after seeing the results above ------------------------
+
+def equal_reliability(data) -> pd.DataFrame:
+    """What each statistic costs once its margin is set to the same failure rate.
+
+    The margin is calibrated on half 0 of the services and judged on half 1."""
+    rows = []
+    for ds, df in data.items():
+        for res in ("cpu", "memory"):
+            d = pick(df, res)
+            cal, tst = d[d["half"] == 0], d[d["half"] == 1]
+            for base in BASES:
+                m = conformal(needed_margin(cal, base), 0.05)
+                r = tst[base] * m
+                lo, hi = bootstrap(tst, r, "saving")
+                rows.append({"dataset": ds, "resource": res, "base": base, "margin": m, **score(tst, r), "saving_low": lo, "saving_high": hi})
+    return pd.DataFrame(rows)
+
+
+def revision(data) -> pd.DataFrame:
+    """The default chosen on half 0, judged on half 1, beside the one it replaced."""
+    rows = []
+    for ds, df in data.items():
+        d = pick(df, "cpu")
+        for half in (0, 1):
+            q = d[d["half"] == half]
+            for name in ("default", "revised", "vpa"):
+                rows.append({"dataset": ds, "half": "chosen on" if half == 0 else "held out", "policy": name, **score(q, q[name])})
+    return pd.DataFrame(rows)
+
+
+def random_splits(data, n=500) -> pd.DataFrame:
+    """Average failure rate over many calibration/test splits. The guarantee is
+    about this average; a single split scatters around it."""
+    rows = []
+    rng = np.random.default_rng(0)
+    for ds, df in data.items():
+        for res, base in (("cpu", "p99"), ("memory", "max")):
+            need = needed_margin(pick(df, res), base)
+            for alpha in (0.05, 0.10):
+                f = []
+                for _ in range(n):
+                    p = rng.permutation(len(need))
+                    cal, tst = p[: len(p) // 2], p[len(p) // 2:]
+                    f.append(float((need[tst] > conformal(need[cal], alpha) * TOLERANCE).mean()))
+                rows.append({"dataset": ds, "resource": res, "alpha": alpha, "mean_failure": np.mean(f), "sd": np.std(f)})
+    return pd.DataFrame(rows)
+
+
+def failure_causes(data) -> pd.DataFrame:
+    """How often a failure needed more than anything in the fitted history."""
+    rows = []
+    for ds, df in data.items():
+        for res, base in (("cpu", "p99"), ("memory", "max")):
+            d = pick(df, res)
+            fail = d["need"] > np.maximum(d[base] * 1.25, FLOOR) * TOLERANCE
+            unseen = d["need"] > d["max"] * TOLERANCE
+            rows.append({"dataset": ds, "resource": res, "failures": int(fail.sum()), "share_beyond_history": float(unseen[fail].mean()),
+                         "share_below_gate": float((d["burstiness"][fail] <= GATE).mean()),
+                         "fit_censored": float(d["fit_censored"].mean()), "eval_censored": float(d["eval_censored"].mean())})
+    return pd.DataFrame(rows)
+
+
+def packing() -> pd.DataFrame:
+    rows = []
+    for ds in DATASETS:
+        p = json.loads((TRACES / f"{ds}.packing.json").read_text())
+        for r in p:
+            rows.append({"dataset": ds, **r, "capacity_freed": 1 - (r["cpu"] + r["memory"]) / 2, "machines_freed": 1 - r["machines"] / p[0]["machines"]})
+    return pd.DataFrame(rows)
+
+
 # --- hypotheses -----------------------------------------------------------------
 
 def verdicts(data, strat, cov, win, rep) -> list[dict]:
@@ -247,7 +319,7 @@ def verdicts(data, strat, cov, win, rep) -> list[dict]:
 
 # --- figures ----------------------------------------------------------------------
 
-HIGHLIGHT = {"cpu": "p99", "memory": "max"}  # the shipped policy's statistics
+HIGHLIGHT = {"cpu": "max", "memory": "max"}
 MUTED = "#b9bec4"
 
 
@@ -269,7 +341,7 @@ def fig_tradeoff(plt, data):
                         ax.annotate(f"{base} ×{m:g}", (100 * p["saving"], 100 * p["fail_lo"]), xytext=(-6, 7),
                                     textcoords="offset points", fontsize=7.5, ha="right", color="#333333")
                         ax.plot(100 * p["saving"], 100 * p["fail_lo"], "o", ms=5, color=common.COLOR_NEUTRAL, zorder=4)
-            for name, r, mk in (("shipped default", d["default"], "D"), ("VPA", d["vpa"], "s"), ("perfect forecast", d["need"], "*")):
+            for name, r, mk in (("default at protocol time", d["default"], "X"), ("revised default", d["revised"], "D"), ("VPA", d["vpa"], "s"), ("perfect forecast", d["need"], "*")):
                 p = score(d, r)
                 ax.plot(100 * p["saving"], 100 * p["fail_lo"], mk, ms=9 if mk == "*" else 6, color="black", zorder=5, label=name)
             ax.set_title(f"{LABEL[ds]}: {'CPU' if res == 'cpu' else 'memory'} (n = {len(d):,})")
@@ -281,7 +353,7 @@ def fig_tradeoff(plt, data):
     fig.tight_layout()
     common.save(fig, "fig12_trace_tradeoff", """
 Savings against failures on production traces, for margins from 1x to 3x (right to
-left). Blue: the statistic the shipped policy uses. Grey: the other statistics. The
+left). Blue: the observed maximum. Grey: the other statistics. The
 shaded band runs from certain failures to certain plus unresolved ones; it is absent
 where usage was not capped. Each service counts once.""")
 
@@ -309,6 +381,30 @@ def fig_coverage(plt, cov):
 Failure rate of conformal margins against their target (black), by what they were
 calibrated on. Points are certain failures; lines are 95% Wilson intervals, extended
 upwards by unresolved cases.""")
+
+
+def fig_equal_reliability(plt, eq):
+    fig, axes = plt.subplots(1, 4, figsize=(11, 3), sharey=True)
+    for ax, ((ds, res), g) in zip(axes, eq.groupby(["dataset", "resource"], sort=False)):
+        g = g.set_index("base").loc[BASES[::-1]]
+        v = 100 * g["saving"]
+        shown = v.clip(lower=-60)
+        best = v.idxmax()
+        ax.barh(g.index, shown, height=0.62, color=[common.COLOR_NEUTRAL if b == best else MUTED for b in g.index])
+        for i, (b, x) in enumerate(v.items()):
+            text = f"{x:.0f}%".replace("-", "−")
+            ax.text(max(shown[b], 0) + 2, i, f"{text}  (×{g.loc[b, 'margin']:.2f})", va="center", fontsize=7.5)
+        ax.axvline(0, color="#333333", lw=0.8)
+        ax.set_xlim(-62, 135)
+        ax.set_xticks([-50, 0, 50])
+        ax.grid(axis="y", visible=False)
+        ax.set_title(f"{LABEL[ds]}: {'CPU' if res == 'cpu' else 'memory'}")
+        ax.set_xlabel("request saved (%)")
+    fig.tight_layout()
+    common.save(fig, "fig15_equal_reliability", """
+What each statistic saves once its margin (in brackets) is calibrated to a 5% failure
+rate, judged on services not used for calibration. Bars are cut at -60%. The maximum
+is the cheapest base in all four cases.""")
 
 
 def fig_windows(plt, win):
@@ -343,6 +439,11 @@ def main():
     fig_tradeoff(plt, data)
     fig_coverage(plt, cov)
     fig_windows(plt, win)
+    eq = equal_reliability(data)
+    fig_equal_reliability(plt, eq)
+    for t, name in ((eq, "equal_reliability"), (revision(data), "revision"), (random_splits(data), "random_splits"),
+                    (failure_causes(data), "failure_causes"), (packing(), "packing")):
+        common.write_table(t.set_index("dataset"), f"trace_{name}")
     v = verdicts(data, strat, cov, win, rep)
     common.write_table(pd.DataFrame(v).set_index("hypothesis"), "trace_hypotheses")
     if "--quiet" not in sys.argv:

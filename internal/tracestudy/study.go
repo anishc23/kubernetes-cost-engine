@@ -101,30 +101,57 @@ type Row struct {
 	// FitCensored and EvalCensored mark series that touched the cap.
 	FitCensored, EvalCensored bool
 
-	// Default is what the shipped policy, gates included, would leave deployed.
-	Default         float64
-	DefaultDecision model.Decision
-	VPA             float64
-	// UnservedDefault and UnservedVPA are fractions of CPU work, for CPU rows.
-	UnservedDefault, UnservedVPA float64
+	// Default is what the policy shipped when the protocol was written, gates
+	// included, would leave deployed. Revised is the same for the policy shipped
+	// now, which was chosen using half 0 of the services.
+	Default, Revised float64
+	DefaultDecision  model.Decision
+	VPA              float64
+	// Fractions of CPU work left unserved, for CPU rows.
+	UnservedDefault, UnservedRevised, UnservedVPA float64
+}
+
+// ProtocolPolicy is the default policy the pre-registered hypotheses refer to. It
+// is spelled out here so that later changes to the default do not change what the
+// study tested.
+func ProtocolPolicy() recommender.Policy {
+	p := recommender.DefaultPolicy()
+	p.CPUStrategy, p.CPUSafetyFactor = "p99", 1.25
+	p.MemoryStrategy, p.MemorySafetyFactor = "max", 1.25
+	p.MaxCPUBurstiness = 20
+	return p
+}
+
+// policies are the engines evaluated on one length of history.
+type policies struct{ protocol, revised *recommender.Engine }
+
+func newPolicies(window time.Duration) (policies, error) {
+	build := func(p recommender.Policy) (*recommender.Engine, error) {
+		p.ObservationWindow = window
+		// Rounding and floors are absolute quantities and the traces are
+		// normalised.
+		p.Rounding = false
+		p.CPUFloorMilli, p.MemoryFloorBytes = 0, 0
+		return recommender.NewEngine(p)
+	}
+	protocol, err := build(ProtocolPolicy())
+	if err != nil {
+		return policies{}, err
+	}
+	revised, err := build(recommender.DefaultPolicy())
+	return policies{protocol, revised}, err
 }
 
 // Run evaluates every container of rank 0, so that each service counts once.
 func Run(set *trace.Set) ([]Row, error) {
-	policy := recommender.DefaultPolicy()
-	// Rounding and floors are absolute quantities and the traces are normalised.
-	policy.Rounding = false
-	policy.CPUFloorMilli, policy.MemoryFloorBytes = 0, 0
-	engines := map[int]*recommender.Engine{}
+	engines := map[int]policies{}
 	eps := Episodes(set.Manifest.Steps)
 	for _, e := range eps {
-		p := policy
-		p.ObservationWindow = time.Duration(e.FitTo-e.FitFrom) * trace.Step
-		eng, err := recommender.NewEngine(p)
+		p, err := newPolicies(time.Duration(e.FitTo-e.FitFrom) * trace.Step)
 		if err != nil {
 			return nil, err
 		}
-		engines[e.FitTo-e.FitFrom] = eng
+		engines[e.FitTo-e.FitFrom] = p
 	}
 
 	var cs []*trace.Container
@@ -178,7 +205,7 @@ func series(kind model.ResourceKind, v []float32, from, to int) model.Series {
 	return s
 }
 
-func evaluate(set *trace.Set, c *trace.Container, e Episode, eng *recommender.Engine) []Row {
+func evaluate(set *trace.Set, c *trace.Container, e Episode, eng policies) []Row {
 	type input struct {
 		fitOn    string
 		cpu, mem []float32
@@ -198,7 +225,7 @@ func evaluate(set *trace.Set, c *trace.Container, e Episode, eng *recommender.En
 			// that none were seen.
 			Evidence: map[string]model.RestartEvidence{"c": {}},
 		}
-		rec := eng.Recommend(w).Containers[0]
+		old, revised := eng.protocol.Recommend(w).Containers[0], eng.revised.Recommend(w).Containers[0]
 		vpa := baseline.NewVPA()
 		for _, s := range cpuFit.Samples {
 			vpa.AddCPU(s.Timestamp, s.Value)
@@ -212,10 +239,10 @@ func evaluate(set *trace.Set, c *trace.Container, e Episode, eng *recommender.En
 		// yields, and memory on step peaks, since a gauge scraped every minute
 		// sees most of them.
 		if in.fitOn == "mean" || !e.PrimaryOnly {
-			rows = append(rows, row(set, c, e, in.fitOn, cpuFit, c.CPU, c.CPUPeak, c.CPURequest, rec.CPU, vpaCPU))
+			rows = append(rows, row(set, c, e, in.fitOn, cpuFit, c.CPU, c.CPUPeak, c.CPURequest, old.CPU, revised.CPU, vpaCPU))
 		}
 		if in.fitOn == "peak" || !e.PrimaryOnly {
-			rows = append(rows, row(set, c, e, in.fitOn, memFit, c.Mem, c.MemPeak, c.MemRequest, rec.Memory, vpaMem))
+			rows = append(rows, row(set, c, e, in.fitOn, memFit, c.Mem, c.MemPeak, c.MemRequest, old.Memory, revised.Memory, vpaMem))
 		}
 	}
 	return rows
@@ -223,7 +250,7 @@ func evaluate(set *trace.Set, c *trace.Container, e Episode, eng *recommender.En
 
 func row(
 	set *trace.Set, c *trace.Container, e Episode, fitOn string, fit model.Series,
-	means, peaks []float32, request float64, rec model.ResourceRecommendation, vpa float64,
+	means, peaks []float32, request float64, old, revised model.ResourceRecommendation, vpa float64,
 ) Row {
 	st := stats.Summarize(fit.Values(), fit.Duration(), stats.LinearInterpolation)
 	evalMean := series(fit.Resource, means, e.FitTo, e.EvalTo).Values()
@@ -233,15 +260,14 @@ func row(
 		Episode: e.Name, Resource: fit.Resource, FitOn: fitOn, Request: request,
 		Mean: st.Mean / request, P50: st.P50 / request, P90: st.P90 / request,
 		P95: st.P95 / request, P99: st.P99 / request, Max: st.Max / request,
-		VPA: vpa / request, DefaultDecision: rec.Decision, Default: rec.Target / request,
-	}
-	if rec.Decision == model.DecisionInsufficientData {
-		r.Default = 1 // nothing was proposed, so the declared request stands
+		VPA: vpa / request, DefaultDecision: old.Decision,
+		Default: deployed(old) / request, Revised: deployed(revised) / request,
 	}
 	if fit.Resource == model.ResourceCPU {
 		r.NeedMean = calibrate.CPUNeed(evalMean, MaxUnserved) / request
 		r.NeedPeak = calibrate.CPUNeed(evalPeak, MaxUnserved) / request
 		r.UnservedDefault = unserved(evalMean, r.Default*request)
+		r.UnservedRevised = unserved(evalMean, r.Revised*request)
 		r.UnservedVPA = unserved(evalMean, vpa)
 	} else {
 		r.NeedMean = calibrate.MemoryNeed(evalMean) / request
@@ -252,6 +278,14 @@ func row(
 		r.EvalCensored = stats.Max(evalPeak) >= capTolerance*request
 	}
 	return r
+}
+
+// deployed is the request left in force: the declared one if nothing was proposed.
+func deployed(r model.ResourceRecommendation) float64 {
+	if r.Decision == model.DecisionInsufficientData {
+		return r.Current
+	}
+	return r.Target
 }
 
 func unserved(usage []float64, request float64) float64 {
@@ -273,7 +307,7 @@ func WriteCSV(w io.Writer, rows []Row) error {
 	if err := cw.Write([]string{
 		"dataset", "id", "group", "stratum", "half", "episode", "resource", "fit_on", "request",
 		"mean", "p50", "p90", "p95", "p99", "max", "need_mean", "need_peak", "fit_censored", "eval_censored",
-		"default", "default_decision", "vpa", "unserved_default", "unserved_vpa",
+		"default", "default_decision", "revised", "vpa", "unserved_default", "unserved_revised", "unserved_vpa",
 	}); err != nil {
 		return err
 	}
@@ -288,7 +322,7 @@ func WriteCSV(w io.Writer, rows []Row) error {
 		if err := cw.Write([]string{
 			r.Dataset, r.ID, r.Group, r.Stratum, strconv.Itoa(r.Half), r.Episode, string(r.Resource), r.FitOn, f(r.Request),
 			f(r.Mean), f(r.P50), f(r.P90), f(r.P95), f(r.P99), f(r.Max), f(r.NeedMean), f(r.NeedPeak), b(r.FitCensored), b(r.EvalCensored),
-			f(r.Default), string(r.DefaultDecision), f(r.VPA), f(r.UnservedDefault), f(r.UnservedVPA),
+			f(r.Default), string(r.DefaultDecision), f(r.Revised), f(r.VPA), f(r.UnservedDefault), f(r.UnservedRevised), f(r.UnservedVPA),
 		}); err != nil {
 			return err
 		}

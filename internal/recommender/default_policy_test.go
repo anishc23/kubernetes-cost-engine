@@ -14,13 +14,19 @@ import (
 func TestDefaultPolicyEncodesExperimentalFindings(t *testing.T) {
 	p := DefaultPolicy()
 
-	// Finding: CPU p95 left 34% of demanded work unserved on the bursty class
-	// when measured against held-out demand. p99 is the lowest percentile that
-	// was safe on every class except the spiky one.
-	if p.CPUStrategy != "p99" {
-		t.Errorf("default CPU strategy = %q; the experiments refuted percentiles below p99 "+
-			"(p95 left 34%% of demanded work unserved on bursty-cpu). Changing this requires new evidence.",
+	// Finding: at an equal failure rate the observed maximum reserved less than
+	// any percentile, on both production traces. p95 and p99 were each the
+	// default once and were each refuted.
+	if p.CPUStrategy != "max" {
+		t.Errorf("default CPU strategy = %q; on held-out services of both traces the maximum was cheaper "+
+			"than any percentile at the same reliability. Changing this requires new evidence.",
 			p.CPUStrategy)
+	}
+	// Finding: with no margin the maximum was already too small for 5% of
+	// Alibaba's services.
+	if p.CPUSafetyFactor < 1.1 {
+		t.Errorf("default CPU safety factor = %.2f; below 1.1 the failure rate on Alibaba's trace exceeds 5%%",
+			p.CPUSafetyFactor)
 	}
 
 	// Finding: memory p95 plateaus below full survival at any margin, because on
@@ -39,14 +45,6 @@ func TestDefaultPolicyEncodesExperimentalFindings(t *testing.T) {
 			"of conditions out of sample, and full survival required at least 1.2x", p.MemorySafetyFactor)
 	}
 
-	// Finding: observed burstiness separates the one class where p99 fails
-	// (spiky, 38-43) from every class where it succeeds (highest 13.0).
-	if p.MaxCPUBurstiness <= 14 || p.MaxCPUBurstiness >= 38 {
-		t.Errorf("default CPU burstiness threshold = %.0f; it must sit between the highest safe class "+
-			"(bursty-cpu at 13.0) and the failing one (spiky-cpu at 38) to withhold reductions on exactly "+
-			"the workloads where a p99 policy under-provisions", p.MaxCPUBurstiness)
-	}
-
 	// Mutation must never be implied by the policy itself, and OOM protection
 	// must be on: both are safety stances, not tuning.
 	if !p.OOMProtection || !p.OOMRequireEvidence {
@@ -58,37 +56,26 @@ func TestDefaultPolicyEncodesExperimentalFindings(t *testing.T) {
 	}
 }
 
-// The default must actually behave conservatively on the shape of workload that
-// motivated it: an erratic series must not be reduced.
-func TestDefaultPolicyWithholdsReductionOnErraticCPU(t *testing.T) {
-	e, err := NewEngine(DefaultPolicy())
-	if err != nil {
-		t.Fatal(err)
-	}
+// The workload that defeats percentiles: a rare, tall CPU peak. The default must
+// never recommend less than a peak it has seen.
+func TestDefaultPolicyCoversEveryObservedPeak(t *testing.T) {
 	p := DefaultPolicy()
 	p.MinSamples = 20
 	p.MinDuration = 10 * time.Minute
-	e, err = NewEngine(p)
+	e, err := NewEngine(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	// A spiky series: a low baseline with one very tall, very rare peak.
-	// burstiness = max/mean is far above the threshold.
 	vals := append(repeat(50, 199), 3000)
 	cpu := series(model.ResourceCPU, 30*time.Second, vals...)
 	mem := series(model.ResourceMemory, 30*time.Second, repeat(300e6, 200)...)
 	ev := model.RestartEvidence{}
-	rec := e.Recommend(workload(cpu, mem, 3000, 4e9, &ev))
-
-	c := rec.Containers[0]
-	if c.CPU.Decision != model.DecisionBlocked {
-		t.Errorf("CPU decision on a spiky series = %s, want BLOCKED (burstiness %.1f, reason: %s)",
-			c.CPU.Decision, c.CPU.Stats.Burstiness, c.CPU.Reason)
-	}
-	// Memory is unaffected: the instability gate applies to CPU only.
-	if c.Memory.Decision != model.DecisionDecrease {
-		t.Errorf("memory decision = %s; the CPU instability gate must not block memory", c.Memory.Decision)
+	for _, declared := range []model.Millicores{3000, 10000} {
+		c := e.Recommend(workload(cpu, mem, declared, 4e9, &ev)).Containers[0]
+		if c.CPU.Target < 3000 {
+			t.Errorf("declared %s: target %.0fm is below the observed peak of 3000m (%s)",
+				declared, c.CPU.Target, c.CPU.Reason)
+		}
 	}
 }
 
@@ -115,9 +102,9 @@ func TestDefaultPolicyStillReducesStableWorkloads(t *testing.T) {
 		t.Errorf("memory decision = %s, want DECREASE", c.Memory.Decision)
 	}
 	// The CPU target must clear the observed maximum with its margin, since the
-	// default is p99 x1.25 on a near-constant series.
+	// default is based on that maximum.
 	if c.CPU.Target < c.CPU.Stats.Max {
-		t.Errorf("CPU target %v should exceed the observed max %v at a 1.25x margin",
+		t.Errorf("CPU target %v should exceed the observed max %v",
 			c.CPU.Target, c.CPU.Stats.Max)
 	}
 }

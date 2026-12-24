@@ -156,10 +156,8 @@ jobs:
             --set policy.minSamples=10 \
             --set policy.minDuration=3m \
             --set analysis.interval=1m \
-            --set service.type=NodePort \
+            --set service.type=NodePort --set service.nodePort=30080 \
             --wait --timeout 5m
-          kubectl -n cost-optimizer patch svc cost-optimizer-k8s-cost-optimizer \
-            --type=json -p='[{"op":"replace","path":"/spec/ports/0/nodePort","value":30080}]'
 
       # The optimizer's data-sufficiency gate needs a minimum number of samples;
       # without this wait the test would fail on timing rather than on behaviour.

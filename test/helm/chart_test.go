@@ -202,11 +202,11 @@ func TestChartDefaultsMatchTheEvidenceBasedPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`cpu_strategy: "p99"`,
+		`cpu_strategy: "max"`,
 		`memory_strategy: "max"`,
-		"cpu_safety_factor: 1.25",
+		"cpu_safety_factor: 1.1",
 		"memory_safety_factor: 1.25",
-		"max_cpu_burstiness: 20",
+		"max_cpu_burstiness: 0",
 		"oom_protection: true",
 	} {
 		if !strings.Contains(out, want) {

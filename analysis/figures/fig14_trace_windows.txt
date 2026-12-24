@@ -1,0 +1,3 @@
+How often the shipped default was too small, by the length of history it was fitted
+on (left, always judged on the same two days) and by how long the recommendation was
+left in place (right).

@@ -1,0 +1,26 @@
+{
+  "dataset": "alibaba-2018",
+  "source": "Alibaba cluster-trace-v2018 (container_usage prefix)",
+  "licence": "research and study use",
+  "generated_at": "2026-12-24T07:18:11Z",
+  "step_seconds": 300,
+  "steps": 2304,
+  "usage_capped": true,
+  "inputs": {
+    "container_meta.tar.gz": "febd75e693d1f208a8941395e7faa7e466e50d21c256eff12a815b7e2fa2053f",
+    "container_usage.tar.gz (first 80 chunks of 64 MiB)": "a4ac46228ad0f929a5b68acf46e08550adff8a3863d61100c5854f17a0f42003"
+  },
+  "rows_read": 738104825,
+  "rows_kept": 206718610,
+  "rows_invalid": 13,
+  "min_coverage": 0.95,
+  "max_per_group": 4,
+  "excluded": {
+    "coverage": 13585,
+    "group limit": 45747,
+    "no request": 2,
+    "request differs from limit": 6569
+  },
+  "selected": 5573,
+  "groups": 4146
+}

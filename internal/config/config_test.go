@@ -9,6 +9,8 @@ import (
 
 	"github.com/anishc23/k8s-cost-optimizer/internal/stats"
 	"github.com/anishc23/k8s-cost-optimizer/pkg/humanize"
+
+	"github.com/anishc23/k8s-cost-optimizer/internal/recommender"
 )
 
 // Configuration validation is load-bearing safety logic: it is what stops a
@@ -28,12 +30,12 @@ func TestDefaultPolicyConverts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToPolicy: %v", err)
 	}
-	if p.CPUStrategy != "p99" || p.MemoryStrategy != "max" {
+	if p.CPUStrategy != "max" || p.MemoryStrategy != "max" {
 		t.Errorf("default strategies = %s/%s, want p99/max (these are experimental results; "+
 			"see research/results.md)", p.CPUStrategy, p.MemoryStrategy)
 	}
-	if p.MaxCPUBurstiness != 20 {
-		t.Errorf("default CPU burstiness threshold = %v, want 20", p.MaxCPUBurstiness)
+	if want := recommender.DefaultPolicy().MaxCPUBurstiness; p.MaxCPUBurstiness != want {
+		t.Errorf("default CPU burstiness threshold = %v, want %v", p.MaxCPUBurstiness, want)
 	}
 	if !p.OOMProtection {
 		t.Error("OOM protection must be on by default")

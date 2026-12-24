@@ -1,0 +1,5 @@
+dataset,resource,failures,share_beyond_history,share_below_gate,fit_censored,eval_censored
+google-2011,cpu,163,0.4294,0.7362,0.0000,0.0000
+google-2011,memory,51,1.0000,0.9804,0.0000,0.0000
+alibaba-2018,cpu,560,0.3768,0.9714,0.0002,0.0007
+alibaba-2018,memory,31,1.0000,1.0000,0.4168,0.3811

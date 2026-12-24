@@ -1,0 +1,17 @@
+dataset,resource,aggregate,groups,median_oversizing,saving,fail
+google-2011,cpu,sum,782,4.7812,-1.1123,0.0384
+google-2011,cpu,envelope,782,1.5754,0.3189,0.0588
+google-2011,cpu,pooled,782,1.4334,0.3843,0.1010
+google-2011,cpu,average,782,1.2733,0.4506,0.2033
+google-2011,memory,sum,782,4.6177,-2.0631,0.0013
+google-2011,memory,envelope,782,1.3100,0.0257,0.0294
+google-2011,memory,pooled,782,1.3100,0.0257,0.0294
+google-2011,memory,average,782,1.2141,0.1613,0.1611
+alibaba-2018,cpu,sum,241,3.5439,0.4947,0.0456
+alibaba-2018,cpu,envelope,241,1.4320,0.7938,0.1411
+alibaba-2018,cpu,pooled,241,1.3021,0.8144,0.2033
+alibaba-2018,cpu,average,241,1.1651,0.8370,0.2905
+alibaba-2018,memory,sum,241,3.7500,-2.0513,0.0000
+alibaba-2018,memory,envelope,241,1.2500,-0.0401,0.0041
+alibaba-2018,memory,pooled,241,1.2500,-0.0401,0.0041
+alibaba-2018,memory,average,241,1.2500,0.0012,0.0539

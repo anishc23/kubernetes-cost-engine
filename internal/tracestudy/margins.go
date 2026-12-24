@@ -31,7 +31,7 @@ func (r Row) Primary() bool {
 }
 
 // Need is the requirement matching the primary analysis.
-func (r Row) Need() float64 {
+func (r *Row) Need() float64 {
 	if r.Resource == model.ResourceCPU {
 		return r.NeedMean
 	}

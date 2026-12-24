@@ -1,0 +1,41 @@
+hypothesis,dataset,resource,supported,evidence
+H1,google-2011,cpu,True,"most saving: p50 (77.5%, fails 44.8%); most feasible saving: p95 (55.6%)"
+H1,google-2011,memory,True,"most saving: p50 (46.3%, fails 35.1%); most feasible saving: p99 (34.2%)"
+H2,google-2011,memory,True,p95 x2.0 fails 3.2%; max x1.25 fails 2.0%
+H3,google-2011,memory,True,max x1.0 fails 24.4%
+H4,google-2011,cpu,False,gate at 20 removes 17.8% of the failures of p99 x1.25 (6.4% to 5.2%); it blocks 7.8% of containers
+H5,google-2011,cpu,False,fails 5.2%; saves 48.7%
+H5,google-2011,memory,True,fails 2.1%; saves 28.2%
+H6,google-2011,both,False,both fail on 6.0% against 2.4% expected under independence (2.47x)
+H7,google-2011,cpu,True,"default fails 10.7% on 6 h of history, 5.2% on 4 days"
+H9,google-2011,cpu,True,"VPA saves 67.9%, fails 15.1%; default saves 48.7%, fails 5.2%"
+H7,google-2011,memory,True,"default fails 12.4% on 6 h of history, 2.1% on 4 days"
+H9,google-2011,memory,True,"VPA saves 33.5%, fails 3.8%; default saves 28.2%, fails 2.1%"
+H8a,google-2011,cpu,True,target 5.0%: fails 3.7% at margin 2.05; target 10.0%: fails 8.1% at margin 1.03
+H8a,google-2011,memory,True,target 5.0%: fails 5.4% at margin 1.10; target 10.0%: fails 10.3% at margin 1.03
+H8b,google-2011,cpu,True,target 5.0%: fails 3.0% at margin 2.73; target 10.0%: fails 6.6% at margin 1.21
+H8b,google-2011,memory,True,target 5.0%: fails 3.5% at margin 1.15; target 10.0%: fails 7.3% at margin 1.05
+H8c,google-2011,cpu,False,target 5.0%: fails 3.5% at margin 2.42; target 10.0%: fails 5.2% at margin 1.50
+H8c,google-2011,memory,True,target 5.0%: fails 7.3% at margin 1.05; target 10.0%: fails 11.5% at margin 1.02
+H10,google-2011,cpu,True,"median request / need: sum 4.78x, envelope 1.58x, pooled 1.43x; failures 3.8%, 5.9%, 10.1%"
+H10,google-2011,memory,True,"median request / need: sum 4.62x, envelope 1.31x, pooled 1.31x; failures 0.1%, 2.9%, 2.9%"
+H1,alibaba-2018,cpu,True,"most saving: p50 (93.7%, fails 94.1%); most feasible saving: max (75.4%)"
+H1,alibaba-2018,memory,False,"most saving: mean (22.0%, fails 12.0% to 46.9%); most feasible saving: mean (16.7%)"
+H2,alibaba-2018,memory,False,p95 x2.0 fails 0.1% to 38.2%; max x1.25 fails 0.7% to 38.6%
+H3,alibaba-2018,memory,True,max x1.0 fails 14.3% to 51.0%
+H4,alibaba-2018,cpu,False,gate at 20 removes 2.9% of the failures of p99 x1.25 (13.5% to 13.1%); it blocks 1.1% of containers
+H5,alibaba-2018,cpu,False,fails 13.1%; saves 85.0%
+H5,alibaba-2018,memory,False,fails 0.6% to 38.5%; saves 7.7%
+H6,alibaba-2018,both,False,both fail on 1.5% against 0.8% expected under independence (2.01x)
+H7,alibaba-2018,cpu,True,"default fails 21.8% on 6 h of history, 13.1% on 4 days"
+H9,alibaba-2018,cpu,True,"VPA saves 90.8%, fails 32.3%; default saves 85.0%, fails 13.1%"
+H7,alibaba-2018,memory,True,"default fails 2.5% to 40.1% on 6 h of history, 0.6% to 38.5% on 4 days"
+H9,alibaba-2018,memory,True,"VPA saves 14.5%, fails 1.7% to 39.5%; default saves 7.7%, fails 0.6% to 38.5%"
+H8a,alibaba-2018,cpu,False,target 5.0%: fails 6.4% at margin 2.23; target 10.0%: fails 9.7% at margin 1.50
+H8a,alibaba-2018,memory,True,target 5.0%: fails 4.9% to 43.4% at margin 1.05; target 10.0%: fails 9.6% to 47.8% at margin 1.02
+H8b,alibaba-2018,cpu,False,target 5.0%: fails 6.6% at margin 1.97; target 10.0%: fails 13.9% at margin 1.23
+H8b,alibaba-2018,memory,True,target 5.0%: fails 3.1% to 40.7% at margin 1.09; target 10.0%: fails 5.6% to 43.0% at margin 1.04
+H8c,alibaba-2018,cpu,True,target 5.0%: fails 8.5% at margin 1.64; target 10.0%: fails 24.2% at margin 0.99
+H8c,alibaba-2018,memory,False,target 5.0%: fails 2.6% to 40.3% at margin 1.10; target 10.0%: fails 7.8% to 45.1% at margin 1.03
+H10,alibaba-2018,cpu,True,"median request / need: sum 3.54x, envelope 1.43x, pooled 1.30x; failures 4.6%, 14.1%, 20.3%"
+H10,alibaba-2018,memory,True,"median request / need: sum 3.75x, envelope 1.25x, pooled 1.25x; failures 0.0%, 0.4%, 0.4%"

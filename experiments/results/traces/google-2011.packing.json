@@ -1,0 +1,37 @@
+[
+  {
+    "policy": "declared",
+    "cpu": 1,
+    "memory": 1,
+    "machines": 121,
+    "unplaceable": 0
+  },
+  {
+    "policy": "protocol default",
+    "cpu": 0.5128774590222003,
+    "memory": 0.7183607794066207,
+    "machines": 67,
+    "unplaceable": 0
+  },
+  {
+    "policy": "revised default",
+    "cpu": 0.5252124738158502,
+    "memory": 0.7183607794066207,
+    "machines": 66,
+    "unplaceable": 0
+  },
+  {
+    "policy": "VPA",
+    "cpu": 0.32062481447598695,
+    "memory": 0.6650232877106086,
+    "machines": 56,
+    "unplaceable": 0
+  },
+  {
+    "policy": "perfect forecast",
+    "cpu": 0.29268906141580225,
+    "memory": 0.5228433258676697,
+    "machines": 45,
+    "unplaceable": 0
+  }
+]

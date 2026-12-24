@@ -57,6 +57,9 @@ func run() error {
 		if err := writeJSON(base+".margins.json", tracestudy.Margins(rows)); err != nil {
 			return err
 		}
+		if err := writeJSON(base+".packing.json", tracestudy.Packing(set, rows)); err != nil {
+			return err
+		}
 		fmt.Printf("%s: %d containers, %d rows, %d replica rows\n", name, len(set.Containers), len(rows), len(replicas))
 	}
 	return nil

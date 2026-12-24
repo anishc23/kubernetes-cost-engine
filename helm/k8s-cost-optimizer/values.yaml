@@ -31,6 +31,8 @@ service:
   type: ClusterIP
   port: 8080
   metricsPort: 9090
+  # Fixed port for type NodePort; empty lets Kubernetes choose.
+  nodePort: ""
   annotations: {}
 
 # --- application configuration ---
@@ -66,13 +68,12 @@ kubernetes:
   includeDaemonSets: false
 
 policy:
-  # These values are experimental results, not preferences. See
-  # research/results.md; the shipped CPU default was originally p95 x1.15 and was
-  # replaced after the experiments showed it leaves 34% of demanded CPU work
-  # unserved on bursty workloads.
-  cpuStrategy: p99
+  # These values are experimental results, not preferences. On two production
+  # traces, sizing CPU from the observed maximum cost less than any percentile at
+  # the same reliability. See research/external_validation.md.
+  cpuStrategy: max
   memoryStrategy: max
-  cpuSafetyFactor: 1.25
+  cpuSafetyFactor: 1.10
   memorySafetyFactor: 1.25
   percentileMethod: linear
 
@@ -99,11 +100,10 @@ policy:
   cpuFloor: 10m
   memoryFloor: 32Mi
 
-  # Withhold CPU reductions for workloads whose peak-to-mean ratio exceeds this:
-  # above it, a percentile over the window does not describe the peaks the
-  # workload reaches. Derived from the experiments; see research/results.md and
-  # the overfitting caveat in research/threats_to_validity.md.
-  maxCpuBurstiness: 20
+  # Withhold reductions for workloads whose peak-to-mean ratio exceeds this; 0
+  # turns the check off. Worth setting (20 is a reasonable start) if you choose a
+  # percentile above, since rare peaks then fall outside the statistic.
+  maxCpuBurstiness: 0
   maxMemoryBurstiness: 0
 
   # Suppress changes below this relative size: applying a 3% change requires a

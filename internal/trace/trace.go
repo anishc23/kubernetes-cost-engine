@@ -219,3 +219,19 @@ func Load(base string) (*Set, error) {
 	}
 	return &Set{Manifest: meta.Manifest, Containers: meta.Containers}, nil
 }
+
+// MachineMilli and MachineBytes are the capacity of the dataset's largest machine
+// in the nominal units used for requests.
+func MachineMilli(dataset string) float64 {
+	if dataset == "alibaba-2018" {
+		return alibabaMachineMilli
+	}
+	return googleMachineMilli
+}
+
+func MachineBytes(dataset string) float64 {
+	if dataset == "alibaba-2018" {
+		return alibabaMachineBytes
+	}
+	return googleMachineBytes
+}

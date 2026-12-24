@@ -67,47 +67,36 @@ type Policy struct {
 
 // DefaultPolicy is the engine's shipped configuration.
 //
-// These values are experimental results, not design intuitions, and they replaced
-// the intuitions the project started with.
+// Its CPU half is the third the project has had. Each of the first two was
+// refuted by the project's own measurements:
 //
-// The original default was CPU p95 x1.15 with memory max x1.25, chosen on the
-// reasoning that CPU degradation is recoverable and so tolerates a lower
-// percentile. The main experiment refuted the CPU half of that: measured against
-// held-out demand, p95 left 34% of demanded CPU work unserved on the bursty class
-// and 8.5% on the spiky class. It was a defensible hypothesis and it was wrong.
+//  1. p95 x1.15, from intuition. On synthetic workloads it left 34% of demanded
+//     work unserved on the bursty class.
+//  2. p99 x1.25 with reductions withheld above a burstiness of 20, derived from
+//     those experiments. It was feasible on every synthetic class, and then too
+//     small for 5% of services in Google's production trace and 13% in Alibaba's.
+//     The burstiness gate prevented almost none of that: many failures came from
+//     services whose usage moved to a new level, which burstiness does not see.
+//  3. The observed maximum x1.10, chosen on half of the services in both traces
+//     and tested on the other half: too small for 2.0% and 4.1% of them, for one
+//     to five points of the savings.
 //
-// The revision is derived from the same data:
+// The maximum won because the choice of statistic matters more than the margin. At
+// an equal failure rate it reserved less than any percentile, for both resources
+// in both traces: a percentile needs a margin so large that it costs more than
+// starting from the maximum.
 //
-//   - CPU p99 at a 1.25x margin is safe on every evaluated class except the
-//     spiky one, where peaks are rarer than 1% of samples and therefore sit above
-//     p99 by construction.
-//   - Observed burstiness (max/mean, which the engine already computes) separates
-//     that class cleanly: it measures 38-43 while every other class, including the
-//     bursty one at 13.0, measures below 14. The instability gate at a threshold of
-//     20 therefore withholds the reduction on exactly the class where p99 fails.
-//   - Memory max at 1.25x reaches full survival; p95 does not, at any margin,
-//     because on the bursty-memory class p95 of the working set is a small fraction
-//     of its peak.
+// Memory keeps the maximum x1.25, which was too small for 2.1% of Google's
+// services. The margin is wider than CPU's because the consequence is a kill.
 //
-// The combination is the only configuration evaluated that was feasible on every
-// workload class and every seed while still producing meaningful savings (median
-// 34%; see research/results.md, and experiments/configs/validate_default.yaml for
-// the confirmatory run).
-//
-// The cost of that safety is real and is not hidden: a p95 CPU policy saves
-// roughly 63% at a 1.25x margin against this configuration's 34%, and is feasible
-// on 70% of conditions rather than 100%. An operator who knows their workloads are
-// not spiky can reasonably choose the cheaper policy. The default is conservative
-// because the engine cannot know that on their behalf.
-//
-// The burstiness threshold was selected on ten synthetic classes and has not been
-// validated against production traces; research/threats_to_validity.md treats that
-// as the most likely place this configuration fails to generalise.
+// These are averages over services, and they decay: on Google's trace the memory
+// failure rate rises from 2% after a day to 15% after ten. See
+// research/external_validation.md.
 func DefaultPolicy() Policy {
 	return Policy{
-		CPUStrategy:                   "p99",
+		CPUStrategy:                   "max",
 		MemoryStrategy:                "max",
-		CPUSafetyFactor:               1.25,
+		CPUSafetyFactor:               1.10,
 		MemorySafetyFactor:            1.25,
 		PercentileMethod:              stats.LinearInterpolation,
 		ObservationWindow:             7 * 24 * time.Hour,
@@ -120,12 +109,10 @@ func DefaultPolicy() Policy {
 		UsageExceedsRequestPercentile: "p99",
 		CPUFloorMilli:                 10,
 		MemoryFloorBytes:              32 * 1024 * 1024,
-		// Withhold CPU reductions for workloads whose peak-to-mean ratio exceeds
-		// 20x: above that, a percentile computed over the window does not
-		// describe the peaks the workload actually reaches. Memory has no
-		// equivalent threshold because the memory policy is already the observed
-		// maximum, which no burstiness measure would improve on.
-		MaxCPUBurstiness:    20,
+		// The instability gate is off for both resources. It exists to protect
+		// percentile policies from peaks they do not cover, and the maximum covers
+		// every peak that was observed. Set it when choosing a percentile.
+		MaxCPUBurstiness:    0,
 		MaxMemoryBurstiness: 0,
 		MinRelativeChange:   0.10,
 		Rounding:            true,

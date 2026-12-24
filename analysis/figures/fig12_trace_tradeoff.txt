@@ -1,0 +1,4 @@
+Savings against failures on production traces, for margins from 1x to 3x (right to
+left). Blue: the observed maximum. Grey: the other statistics. The
+shaded band runs from certain failures to certain plus unresolved ones; it is absent
+where usage was not capped. Each service counts once.

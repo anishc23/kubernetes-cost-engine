@@ -1,0 +1,11 @@
+dataset,policy,cpu,memory,machines,unplaceable,capacity_freed,machines_freed
+google-2011,declared,1.0000,1.0000,121,0,0.0000,0.0000
+google-2011,protocol default,0.5129,0.7184,67,0,0.3844,0.4463
+google-2011,revised default,0.5252,0.7184,66,0,0.3782,0.4545
+google-2011,VPA,0.3206,0.6650,56,0,0.5072,0.5372
+google-2011,perfect forecast,0.2927,0.5228,45,0,0.5922,0.6281
+alibaba-2018,declared,1.0000,1.0000,200,0,0.0000,0.0000
+alibaba-2018,protocol default,0.1501,0.9228,75,0,0.4636,0.6250
+alibaba-2018,revised default,0.1991,0.9228,73,0,0.4391,0.6350
+alibaba-2018,VPA,0.0925,0.8552,67,0,0.5262,0.6650
+alibaba-2018,perfect forecast,0.1072,0.7181,56,0,0.5873,0.7200

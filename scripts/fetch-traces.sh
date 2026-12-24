@@ -26,12 +26,12 @@ A=http://aliopentrace.oss-cn-beijing.aliyuncs.com/v2018Traces
 
 fetch() { # url dest
   [ -s "$2" ] && return 0
-  curl -fsS --retry 8 --retry-delay 3 --retry-all-errors -o "$2.tmp" "$1" && mv "$2.tmp" "$2"
+  curl -fsS --speed-limit 100000 --speed-time 20 --retry 20 --retry-delay 2 --retry-all-errors -o "$2.tmp" "$1" && mv "$2.tmp" "$2"
 }
 fetch_range() { # url dest index
   local lo=$(($3 * CHUNK)); local hi=$((lo + CHUNK - 1))
   [ -s "$2" ] && [ "$(wc -c <"$2" | tr -d ' ')" = "$CHUNK" ] && return 0
-  curl -fsS --retry 8 --retry-delay 3 --retry-all-errors -r "$lo-$hi" -o "$2.tmp" "$1" && mv "$2.tmp" "$2"
+  curl -fsS --speed-limit 100000 --speed-time 20 --retry 20 --retry-delay 2 --retry-all-errors -r "$lo-$hi" -o "$2.tmp" "$1" && mv "$2.tmp" "$2"
 }
 export -f fetch fetch_range; export CHUNK
 

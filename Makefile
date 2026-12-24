@@ -31,7 +31,7 @@ PIP    := $(VENV)/bin/pip
 
 EXPERIMENTS := main windows sensitivity \
                ablation_no_oom_protection ablation_unified_strategy ablation_no_gates \
-               oom_recovery oom_recovery_no_gate percentile_method validate_default
+               oom_recovery oom_recovery_no_gate percentile_method validate_default validate_revised
 
 ##@ General
 
@@ -205,6 +205,7 @@ kind-deploy: kind-load ## Install the chart into the kind cluster
 	  --set policy.minSamples=10 \
 	  --set policy.minDuration=5m \
 	  --set analysis.interval=1m \
+	  --set service.type=NodePort --set service.nodePort=30080 \
 	  --wait --timeout 5m
 
 .PHONY: e2e

@@ -24,6 +24,7 @@ const (
 	// the largest machine. The latter's size is not published; the nominal value
 	// only has to keep results clear of the engine's rounding.
 	alibabaMachineBytes = 512 << 30
+	alibabaMachineMilli = 96_000
 	alibabaStartSeconds = 86_400 // container usage starts on the second day
 )
 

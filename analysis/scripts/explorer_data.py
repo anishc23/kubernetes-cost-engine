@@ -66,7 +66,7 @@ def trace(ds: str) -> dict:
             rows = [traces.score(d, d[base] * m) for m in GRID]
             curves[base] = [[R(r["saving"]), R(r["fail_lo"]), R(r["fail_hi"])] for r in rows]
         refs = {}
-        for name, r in (("Shipped default", d["default"]), ("VPA", d["vpa"]), ("Perfect forecast", d["need"])):
+        for name, r in (("Shipped default", d["revised"]), ("VPA", d["vpa"]), ("Perfect forecast", d["need"])):
             s = traces.score(d, r)
             refs[name] = [R(s["saving"]), R(s["fail_lo"]), R(s["fail_hi"])]
         out[res] = {"containers": len(d), "curves": curves, "references": refs}
