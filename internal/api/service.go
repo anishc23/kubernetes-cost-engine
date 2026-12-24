@@ -56,8 +56,8 @@ type Snapshot struct {
 	Summary         cost.Summary                   `json:"summary"`
 	// Nodes is the same change expressed in whole nodes. Nil when no node type is
 	// configured.
-	Nodes *cost.NodeEstimate `json:"nodes,omitempty"`
-	PolicyID        string                         `json:"policy_id"`
+	Nodes    *cost.NodeEstimate `json:"nodes,omitempty"`
+	PolicyID string             `json:"policy_id"`
 	// Errors records per-workload failures. A cycle that could not analyse some
 	// workloads still publishes the rest, but the omissions must be visible
 	// rather than silently reducing the reported cost.
