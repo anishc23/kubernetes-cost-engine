@@ -2,17 +2,17 @@ apiVersion: v2
 name: k8s-cost-optimizer
 description: Kubernetes resource right-sizing engine with resource-specific CPU and memory policies, risk-aware recommendations and allocation-based cost estimation.
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.2.0
+appVersion: "0.2.0"
 keywords:
   - kubernetes
   - cost-optimization
   - right-sizing
   - resource-management
   - finops
-home: https://github.com/anishc23/k8s-cost-optimizer
+home: https://github.com/anishc23/kubernetes-cost-engine
 sources:
-  - https://github.com/anishc23/k8s-cost-optimizer
+  - https://github.com/anishc23/kubernetes-cost-engine
 maintainers:
   - name: anishc23
 annotations:

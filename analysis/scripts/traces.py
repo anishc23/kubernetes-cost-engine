@@ -1,0 +1,261 @@
+"""Analysis of the external-validation study on production traces.
+
+Reads experiments/results/traces/ and writes the tables, the verdict on each
+pre-registered hypothesis, and figures 12-16. The design is fixed by
+research/external_validation_protocol.md; anything beyond it is marked
+exploratory here and in the report.
+
+Every request is a fraction of the declared request. A method is a rule that
+turns fitted statistics into such a fraction, and it fails on a container when the
+held-out period needed more. Where usage was pressed against its cap the need is
+unknown, so failure rates are intervals: certain failures up to certain failures
+plus unresolved cases.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+
+import numpy as np
+import pandas as pd
+
+import common
+
+TRACES = common.RESULTS_DIR / "traces"
+DATASETS = ["google-2011", "alibaba-2018"]
+LABEL = {"google-2011": "Google 2011", "alibaba-2018": "Alibaba 2018"}
+BASES = ["mean", "p50", "p90", "p95", "p99", "max"]
+MARGINS = [1.0, 1.15, 1.25, 1.5, 2.0]
+FLOOR = 0.01
+# Results carry four significant digits; a shortfall below that is not evidence.
+TOLERANCE = 1.001
+GATE = 20.0
+
+
+def load(name: str) -> pd.DataFrame:
+    df = pd.read_csv(TRACES / f"{name}.csv.gz", dtype={"id": str, "group": str})
+    cpu = df["resource"] == "cpu"
+    df["primary"] = cpu == (df["fit_on"] == "mean")
+    df["need"] = np.where(cpu, df["need_mean"], df["need_peak"])
+    df["burstiness"] = df["max"] / df["mean"].where(df["mean"] > 0)
+    return df
+
+
+def pick(df, resource, episode="main"):
+    return df[df["primary"] & (df["resource"] == resource) & (df["episode"] == episode)]
+
+
+def score(d: pd.DataFrame, request, need: str = "need") -> dict:
+    """Outcome of deploying `request` (a fraction per container)."""
+    r = np.maximum(np.asarray(request, dtype=float), FLOOR)
+    fail = d[need].to_numpy() > r * TOLERANCE
+    unresolved = ~fail & (d["eval_censored"].to_numpy() == 1)
+    saving = 1 - r
+    w = d["request"].to_numpy()
+    n = len(d)
+    return {
+        "n": n,
+        "saving": float(np.sum(saving * w) / np.sum(w)),
+        "saving_median": float(np.median(saving)),
+        "fail_lo": float(fail.mean()), "fail_hi": float((fail | unresolved).mean()),
+        "wilson_lo": common.wilson(int(fail.sum()), n)[0],
+        "wilson_hi": common.wilson(int((fail | unresolved).sum()), n)[1],
+        # Requests removed from containers that then coped, over all requests.
+        # An infeasible reduction earns nothing, as in the original study.
+        "feasible_saving": float(np.sum(np.where(fail, 0, saving) * w) / np.sum(w)),
+    }
+
+
+def bootstrap(d, request, key, need="need", n=1000, seed=7):
+    rng = np.random.default_rng(seed)
+    r = pd.Series(np.asarray(request, dtype=float), index=d.index)
+    out = []
+    for _ in range(n):
+        i = rng.integers(0, len(d), len(d))
+        out.append(score(d.iloc[i], r.iloc[i], need)[key])
+    return float(np.quantile(out, 0.025)), float(np.quantile(out, 0.975))
+
+
+def conformal(scores: np.ndarray, alpha: float) -> float:
+    """Independent implementation of calibrate.Margin, checked against it below."""
+    s = np.sort(np.asarray(scores, dtype=float))
+    k = int(np.ceil((len(s) + 1) * (1 - alpha) - 1e-9))
+    return float("inf") if len(s) == 0 or k > len(s) else float(s[max(k, 1) - 1])
+
+
+def needed_margin(d: pd.DataFrame, base: str) -> np.ndarray:
+    need, stat = d["need"].to_numpy(), d[base].to_numpy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(need <= FLOOR, 0.0, np.where(stat > 0, need / stat, np.inf))
+
+
+def gated(d, base="p99", margin=1.25, gate=GATE):
+    """base x margin, with reductions withheld above the burstiness gate."""
+    r = d[base] * margin
+    return np.where((d["burstiness"] > gate) & (r < 1), 1.0, r)
+
+
+# --- tables -------------------------------------------------------------------
+
+def strategies(data) -> pd.DataFrame:
+    rows = []
+    for ds, df in data.items():
+        for res in ("cpu", "memory"):
+            d = pick(df, res)
+            methods = [(b, m, d[b] * m) for b in BASES for m in MARGINS]
+            methods += [("shipped default", np.nan, d["default"]), ("VPA", np.nan, d["vpa"]),
+                        ("no change", np.nan, np.ones(len(d))), ("oracle", np.nan, d["need"])]
+            for name, m, r in methods:
+                rows.append({"dataset": ds, "resource": res, "method": name, "margin": m, **score(d, r)})
+    return pd.DataFrame(rows)
+
+
+def coverage(data) -> pd.DataFrame:
+    """Failure rates of conformal margins in and out of their calibration setting."""
+    rows = []
+    for ds, df in data.items():
+        other = next(d for d in data if d != ds)
+        go = {(m["resource"], m["base"], m["alpha"], m["episode"], m["half"]): m["margin"]
+              for m in json.loads((TRACES / f"{ds}.margins.json").read_text())}
+        for res, base in (("cpu", "p99"), ("memory", "max")):
+            main, prior = pick(df, res), pick(df, res, "prior")
+            test = main[main["half"] == 1]
+            for alpha in (0.01, 0.05, 0.10):
+                sources = {
+                    "other services, same period": (main[main["half"] == 0], test),
+                    "same services, earlier period": (prior, main),
+                    "other dataset": (pick(data[other], res), main),
+                }
+                for name, (cal, tst) in sources.items():
+                    m = conformal(needed_margin(cal, base), alpha)
+                    if name != "other dataset":
+                        key = (res, base, alpha, "main" if "same period" in name else "prior", 0 if "same period" in name else -1)
+                        ref = go[key]
+                        assert ref is not None and abs(ref - m) <= 0.005 * ref + 1e-3, (key, ref, m)
+                    rows.append({"dataset": ds, "resource": res, "base": base, "alpha": alpha,
+                                 "calibrated_on": name, "n_cal": len(cal), "margin": m, **score(tst, tst[base] * m)})
+    return pd.DataFrame(rows)
+
+
+def windows(data) -> pd.DataFrame:
+    rows = []
+    for ds, df in data.items():
+        for res in ("cpu", "memory"):
+            for ep in df["episode"].unique():
+                d = pick(df, res, ep)
+                kind, _, size = ep.partition("-")
+                if ep in ("main", "prior"):
+                    kind, size = ("window", "4d") if ep == "main" else ("prior", "4d")
+                rows.append({"dataset": ds, "resource": res, "kind": kind, "size": size, **score(d, d["default"])})
+    t = pd.DataFrame(rows)
+    t["hours"] = t["size"].map(lambda s: int(s[:-1]) * (24 if s[-1] == "d" else 1))
+    return t.sort_values(["dataset", "resource", "kind", "hours"]).drop_duplicates(["dataset", "resource", "kind", "size"])
+
+
+def hidden_peaks(data) -> pd.DataFrame:
+    """Score the same requests on the peaks inside each step instead of its mean."""
+    rows = []
+    for ds, df in data.items():
+        for res in ("cpu", "memory"):
+            for fit_on in ("mean", "peak"):
+                d = df[(df["resource"] == res) & (df["episode"] == "main") & (df["fit_on"] == fit_on)]
+                for need in ("need_mean", "need_peak"):
+                    rows.append({"dataset": ds, "resource": res, "fitted_on": fit_on, "judged_on": need[5:],
+                                 **score(d, d["default"], need)})
+    return pd.DataFrame(rows)
+
+
+def replicas() -> pd.DataFrame:
+    rows = []
+    for ds in DATASETS:
+        r = pd.read_csv(TRACES / f"{ds}.replicas.csv.gz")
+        for res in ("cpu", "memory"):
+            d = r[r["resource"] == res]
+            for how in ("sum", "envelope", "pooled", "average"):
+                req = np.maximum(d[how] * 1.25, FLOOR)
+                fail = d["need"] > req * TOLERANCE
+                rows.append({"dataset": ds, "resource": res, "aggregate": how, "groups": len(d),
+                             "median_oversizing": float((req / d["need"].clip(lower=FLOOR)).median()),
+                             "saving": float(np.sum((1 - req) * d["request"]) / d["request"].sum()),
+                             "fail": float(fail.mean())})
+    return pd.DataFrame(rows)
+
+
+# --- hypotheses -----------------------------------------------------------------
+
+def verdicts(data, strat, cov, win, rep) -> list[dict]:
+    out = []
+
+    def add(h, ds, res, supported, evidence):
+        out.append({"hypothesis": h, "dataset": ds, "resource": res, "supported": bool(supported), "evidence": evidence})
+
+    def row(ds, res, method, margin=None):
+        q = strat[(strat.dataset == ds) & (strat.resource == res) & (strat.method == method)]
+        return (q if margin is None else q[np.isclose(q["margin"], margin)]).iloc[0]
+
+    pct = lambda v: f"{100 * v:.1f}%"
+    rng = lambda r: pct(r.fail_lo) if r.fail_hi - r.fail_lo < 5e-4 else f"{pct(r.fail_lo)} to {pct(r.fail_hi)}"
+    for ds, df in data.items():
+        for res in ("cpu", "memory"):
+            at = strat[(strat.dataset == ds) & (strat.resource == res) & np.isclose(strat["margin"], 1.15)]
+            a, b = at.loc[at.saving.idxmax()], at.loc[at.feasible_saving.idxmax()]
+            add("H1", ds, res, a.method != b.method,
+                f"most saving: {a.method} ({pct(a.saving)}, fails {rng(a)}); most feasible saving: {b.method} ({pct(b.feasible_saving)})")
+        p, m = row(ds, "memory", "p95", 2.0), row(ds, "memory", "max", 1.25)
+        add("H2", ds, "memory", p.fail_lo > m.fail_lo, f"p95 x2.0 fails {rng(p)}; max x1.25 fails {rng(m)}")
+        m1 = row(ds, "memory", "max", 1.0)
+        add("H3", ds, "memory", m1.fail_lo > 0.05, f"max x1.0 fails {rng(m1)}")
+
+        d = pick(df, "cpu")
+        plain, gate = score(d, d["p99"] * 1.25), score(d, gated(d))
+        removed = 1 - gate["fail_lo"] / plain["fail_lo"] if plain["fail_lo"] else float("nan")
+        add("H4", ds, "cpu", removed >= 0.5,
+            f"gate at {GATE:.0f} removes {pct(removed)} of the failures of p99 x1.25 "
+            f"({pct(plain['fail_lo'])} to {pct(gate['fail_lo'])}); it blocks {pct((d['burstiness'] > GATE).mean())} of containers")
+        for res in ("cpu", "memory"):
+            s = row(ds, res, "shipped default")
+            add("H5", ds, res, s.fail_hi <= 0.05, f"fails {rng(s)}; saves {pct(s.saving)}")
+
+        c, m = pick(df, "cpu").set_index("id"), pick(df, "memory").set_index("id")
+        j = c.join(m, rsuffix="_m", how="inner")
+        fc, fm = j["need"] > np.maximum(j["p95"] * 1.15, FLOOR) * TOLERANCE, j["need_m"] > np.maximum(j["p95_m"] * 1.15, FLOOR) * TOLERANCE
+        both, expected = (fc & fm).mean(), fc.mean() * fm.mean()
+        lift = both / expected if expected else float("nan")
+        add("H6", ds, "both", not lift > 2, f"both fail on {pct(both)} against {pct(expected)} expected under independence ({lift:.2f}x)")
+
+        for res in ("cpu", "memory"):
+            w = win[(win.dataset == ds) & (win.resource == res) & (win.kind == "window")].set_index("size")
+            add("H7", ds, res, w.loc["4d"].fail_lo < w.loc["6h"].fail_lo,
+                f"default fails {rng(w.loc['6h'])} on 6 h of history, {rng(w.loc['4d'])} on 4 days")
+            v, s = row(ds, res, "VPA"), row(ds, res, "shipped default")
+            add("H9", ds, res, v.saving > s.saving and v.fail_lo > s.fail_lo,
+                f"VPA saves {pct(v.saving)}, fails {rng(v)}; default saves {pct(s.saving)}, fails {rng(s)}")
+        for h, name in (("H8a", "other services, same period"), ("H8b", "same services, earlier period"), ("H8c", "other dataset")):
+            for res in ("cpu", "memory"):
+                q = cov[(cov.dataset == ds) & (cov.resource == res) & (cov.calibrated_on == name) & cov.alpha.isin([0.05, 0.10])]
+                holds = bool((q.wilson_lo <= q.alpha).all())
+                add(h, ds, res, holds if h != "H8c" else not holds,
+                    "; ".join(f"target {pct(r.alpha)}: fails {rng(r)} at margin {r.margin:.2f}" for r in q.itertuples()))
+        for res in ("cpu", "memory"):
+            q = rep[(rep.dataset == ds) & (rep.resource == res)].set_index("aggregate")
+            add("H10", ds, res, q.loc["sum"].median_oversizing > q.loc["envelope"].median_oversizing and q.loc["envelope"].fail <= q.loc["pooled"].fail,
+                f"median request / need: sum {q.loc['sum'].median_oversizing:.2f}x, envelope {q.loc['envelope'].median_oversizing:.2f}x, "
+                f"pooled {q.loc['pooled'].median_oversizing:.2f}x; failures {pct(q.loc['sum'].fail)}, {pct(q.loc['envelope'].fail)}, {pct(q.loc['pooled'].fail)}")
+    return out
+
+
+def main():
+    data = {ds: load(ds) for ds in DATASETS}
+    strat, cov, win, peaks, rep = strategies(data), coverage(data), windows(data), hidden_peaks(data), replicas()
+    for t, name in ((strat, "strategies"), (cov, "conformal"), (win, "windows"), (peaks, "hidden_peaks"), (rep, "replicas")):
+        common.write_table(t.set_index("dataset"), f"trace_{name}")
+    v = verdicts(data, strat, cov, win, rep)
+    common.write_table(pd.DataFrame(v).set_index("hypothesis"), "trace_hypotheses")
+    if "--quiet" not in sys.argv:
+        for r in v:
+            print(f"{r['hypothesis']:4} {r['dataset']:13} {r['resource']:7} {'supported' if r['supported'] else 'REFUTED  '}  {r['evidence']}")
+
+
+if __name__ == "__main__":
+    main()

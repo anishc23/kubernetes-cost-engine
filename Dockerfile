@@ -1,6 +1,6 @@
 # Multi-stage build producing a minimal, non-root image.
 
-FROM golang:1.27-alpine AS build
+FROM golang:1.27.5-alpine AS build
 
 # git is needed only to stamp the commit into the binary.
 RUN apk add --no-cache git ca-certificates

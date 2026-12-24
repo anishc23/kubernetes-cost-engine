@@ -51,16 +51,23 @@ func run() error {
 		if err := writeGz(base+".replicas.csv.gz", func(w io.Writer) error { return tracestudy.WriteReplicaCSV(w, replicas) }); err != nil {
 			return err
 		}
-		m, err := json.MarshalIndent(set.Manifest, "", "  ")
-		if err != nil {
+		if err := writeJSON(base+".provenance.json", set.Manifest); err != nil {
 			return err
 		}
-		if err := os.WriteFile(base+".provenance.json", append(m, '\n'), 0o644); err != nil {
+		if err := writeJSON(base+".margins.json", tracestudy.Margins(rows)); err != nil {
 			return err
 		}
 		fmt.Printf("%s: %d containers, %d rows, %d replica rows\n", name, len(set.Containers), len(rows), len(replicas))
 	}
 	return nil
+}
+
+func writeJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o644)
 }
 
 // writeGz writes a gzip file whose bytes depend only on its content.

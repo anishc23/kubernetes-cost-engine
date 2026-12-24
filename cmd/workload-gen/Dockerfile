@@ -3,7 +3,7 @@
 # not a component of the system, and shipping a CPU-burning binary inside the
 # production image would be a poor idea.
 
-FROM golang:1.27-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

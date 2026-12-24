@@ -1,8 +1,13 @@
 .git
+.github
 .venv
-experiments/results
-analysis/figures
-analysis/tables
+analysis
+career
+data
+docs
+experiments
+research
+site
 *.md
 bin
 dist
