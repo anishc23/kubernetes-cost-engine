@@ -1,5 +1,9 @@
 # Discussion
 
+This discusses the synthetic study. Three later studies test and extend it, and are cited
+where they change a conclusion: [production traces](external_validation.md),
+[drift](drift.md) and [latency on a real node](live.md).
+
 ## What the results mean
 
 ### Savings figures without a reliability constraint can be actively misleading
@@ -80,6 +84,10 @@ and mixed — a nearly disjoint set. A unified policy must therefore be conserva
 enough for the union of both failure sets, which is why the unified ablation's
 universally-feasible space is smaller.
 
+This did not transfer. On production traces the two failures coincide 2 to 2.5 times more
+often than chance. The disjoint sets are a property of the ten classes, each of which was
+designed to stress one resource.
+
 ### A short observation window is not a trade-off
 
 Finding 6.2 is a clean negative result for a plausible intuition. One might expect a
@@ -145,6 +153,10 @@ workloads are not spiky is right to prefer it.
    failure is a kill, the evidence is censored, and the two together mean the data
    is least trustworthy exactly when the decision matters most.
 
+6. **Do not read "enough CPU" as "fast enough".** On a contended node, a request 25% above
+   nominal demand gave 65% of responses within 100 ms ([live experiment](live.md)). Use a
+   larger factor for latency-sensitive services.
+
 ## Implications for tool builders
 
 1. **Evaluate against something the recommender did not see.** Comparing a
@@ -158,28 +170,17 @@ workloads are not spiky is right to prefer it.
 
 ## Future work
 
-Ordered by expected value, which is roughly the inverse of how easy each is.
+Three items once listed here have been done: replay against production traces, a live
+measurement of latency, and an estimate of the nodes an autoscaler would remove. The first
+overturned two of the findings above. What remains, by expected value:
 
-1. **Replay against production traces.** Done; see
-   [external_validation.md](external_validation.md). It overturned two of the findings
-   above, as this item warned it could.
-2. **A live A/B deployment with latency measurement.** Would replace the throttling
-   proxy with the outcome that matters, and test the replay model against reality.
-3. **Cluster-level cost modelling.** A node-packing estimate now exists; simulating
-   the autoscaler does not.
-4. **Adaptive policy selection.** The per-class results show the best policy varies
-   sharply by workload. A policy that selects its percentile from measured
-   burstiness is the obvious extension — and must be evaluated against the static
-   baselines here, not asserted to be better. The infrastructure for that comparison
-   already exists.
-5. **Joint request/limit optimisation.** Currently out of scope, and the more
-   valuable half of the problem for memory, where the limit determines the kill
-   threshold.
-6. **Uncertainty-aware recommendations.** Reporting an interval rather than a point,
-   with the width driven by data sufficiency and workload stability. The engine
-   already computes the inputs.
-7. **Carbon-aware and multi-objective optimisation.** Reserved capacity has an
-   energy cost as well as a financial one, and the two do not always agree.
+1. **A CPU criterion based on latency** instead of unserved work.
+2. **A recent Kubernetes trace that links OOM kills to containers**, which would narrow the
+   memory failure interval.
+3. **Reacting within minutes through in-place resizing.** The drift study found that history
+   does not announce a change of level.
+4. **Joint request and limit optimisation**, the more valuable half of the problem for
+   memory, where the limit determines when the process is killed.
 
 Deliberately **not** on this list: a deep-learning recommender. Nothing in these
 results suggests the bottleneck is model capacity. The failures observed here come

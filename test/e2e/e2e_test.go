@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -229,26 +230,28 @@ func TestDeclaredRequestsMatchTheManifests(t *testing.T) {
 // --- recommendations ------------------------------------------------------
 
 type recommendationsResponse struct {
-	Count           int    `json:"count"`
-	PolicyID        string `json:"policy_id"`
-	Recommendations []struct {
-		Namespace  string `json:"namespace"`
-		Name       string `json:"name"`
-		Containers []struct {
-			Container string `json:"container"`
-			CPU       advice `json:"cpu"`
-			Memory    advice `json:"memory"`
-		} `json:"containers"`
-		Cost struct {
-			CurrentMonthlyUSD     float64 `json:"current_monthly_usd"`
-			RecommendedMonthlyUSD float64 `json:"recommended_monthly_usd"`
-			MonthlySavingsUSD     float64 `json:"monthly_savings_usd"`
-		} `json:"cost"`
-	} `json:"recommendations"`
-	Errors []struct {
+	Count           int                  `json:"count"`
+	PolicyID        string               `json:"policy_id"`
+	Recommendations []recommendationJSON `json:"recommendations"`
+	Errors          []struct {
 		Workload string `json:"workload"`
 		Error    string `json:"error"`
 	} `json:"errors"`
+}
+
+type recommendationJSON struct {
+	Namespace  string `json:"namespace"`
+	Name       string `json:"name"`
+	Containers []struct {
+		Container string `json:"container"`
+		CPU       advice `json:"cpu"`
+		Memory    advice `json:"memory"`
+	} `json:"containers"`
+	Cost struct {
+		CurrentMonthlyUSD     float64 `json:"current_monthly_usd"`
+		RecommendedMonthlyUSD float64 `json:"recommended_monthly_usd"`
+		MonthlySavingsUSD     float64 `json:"monthly_savings_usd"`
+	} `json:"cost"`
 }
 
 type advice struct {
@@ -313,33 +316,35 @@ func TestGeneratesRecommendationsFromRealMetrics(t *testing.T) {
 // cAdvisor to the recommendation is broken, even if every component's unit tests
 // pass.
 func TestIdentifiesTheObviouslyOverProvisionedWorkload(t *testing.T) {
-	var res recommendationsResponse
-	getJSON(t, apiBase()+"/api/v1/recommendations?namespace=demo", &res)
-
-	for _, r := range res.Recommendations {
-		if r.Name != "idle" {
-			continue
+	// A young cluster has too little history at first. Wait for it: a skipped test
+	// would look like a passed one.
+	deadline := time.Now().Add(10 * time.Minute)
+	for {
+		var res recommendationsResponse
+		getJSON(t, apiBase()+"/api/v1/recommendations?namespace=demo", &res)
+		i := slices.IndexFunc(res.Recommendations, func(r recommendationJSON) bool { return r.Name == "idle" })
+		if i < 0 {
+			t.Fatal("the idle workload produced no recommendation")
 		}
+		r := res.Recommendations[i]
 		c := r.Containers[0]
-		if c.CPU.Decision == "INSUFFICIENT_DATA" {
-			t.Skipf("not enough history yet for the idle workload (%d samples); "+
-				"let the cluster run longer", c.CPU.Samples)
+		if c.CPU.Decision == "INSUFFICIENT_DATA" && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Second)
+			continue
 		}
 		if c.CPU.Decision != "DECREASE" {
 			t.Errorf("idle workload CPU decision = %s, want DECREASE "+
-				"(declared %s, observed mean %s). Reason: %s",
-				c.CPU.Decision, c.CPU.Current, c.CPU.Observed.Mean, c.CPU.Reason)
+				"(declared %s, observed mean %s, %d samples). Reason: %s",
+				c.CPU.Decision, c.CPU.Current, c.CPU.Observed.Mean, c.CPU.Samples, c.CPU.Reason)
 		}
 		if r.Cost.MonthlySavingsUSD <= 0 {
 			t.Errorf("idle workload shows no saving: $%.2f", r.Cost.MonthlySavingsUSD)
 		}
-		// Two replicas, so its cost must exceed a single replica's.
 		if r.Cost.CurrentMonthlyUSD <= 0 {
 			t.Error("idle workload has no current cost")
 		}
 		return
 	}
-	t.Error("the idle workload produced no recommendation")
 }
 
 // --- API contract ---------------------------------------------------------

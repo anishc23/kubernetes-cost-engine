@@ -186,8 +186,8 @@ rather than solved, since a tool cannot fix its host's clock.
 **Behaviour, in layers:** mutation is off by default and requires two independent
 settings plus a label on the workload; only requests are patched, never limits;
 `BLOCKED`, `INSUFFICIENT_DATA`, `HIGH` and `UNKNOWN` risk are never applied; step
-size, changes per cycle and time between changes are bounded; the `delete` verb is
-never granted.
+size, changes per cycle and time between changes are bounded; nothing is changed until
+every resource of the workload has enough data; the `delete` verb is never granted.
 
 **If it happens anyway:** `kubectl rollout undo` restores the previous pod
 template. Keep apply mode scoped to a namespace until you trust it.

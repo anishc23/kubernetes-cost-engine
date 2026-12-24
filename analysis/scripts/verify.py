@@ -5,8 +5,8 @@
 3. The headline figures in the documents are compared with the data they come from.
 
 Numbers may differ by 1 part in 10^9. Processors round differently (arm64 fuses
-multiply-adds, x86 does not), which shows in the 14th digit. Decisions and counts must
-be identical.
+multiply-adds, x86 does not); the largest difference seen is 5 parts in 10^13.
+Decisions and counts must be identical.
 """
 
 from __future__ import annotations

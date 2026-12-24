@@ -66,8 +66,8 @@ func TestDefaultInstallGrantsNoWriteAccess(t *testing.T) {
 	}
 }
 
-// Mutation requires two independent settings. Making them one would mean a single
-// typo could enable cluster writes.
+// Apply mode requires two independent settings, on top of a label per workload. Making
+// them one would mean a single typo could enable cluster writes.
 func TestApplyModeRequiresBothSettings(t *testing.T) {
 	requireHelm(t)
 

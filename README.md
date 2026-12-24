@@ -101,7 +101,7 @@ flowchart LR
     strategy["Strategy<br>statistics only"] --> gates["Safety gates<br>may hold back, never cut deeper"]
   end
   engine --> api["REST API, CLI,<br>metrics, dashboard"]
-  engine -- "opted-in workloads only" --> apply["Apply controller<br>bounded steps"] --> k8s
+  engine --> apply["Apply controller<br>writes bounded steps back<br>to opted-in workloads"]
   engine --> study["Experiments and<br>trace study"]
 ```
 

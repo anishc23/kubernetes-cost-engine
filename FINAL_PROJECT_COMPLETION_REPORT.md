@@ -104,7 +104,26 @@ Apple M5, Go 1.27.5; details and limits in [performance.md](docs/performance.md)
 
 ## 9. Testing and CI
 
-_Filled in after the release run._
+Every push runs all of these; the release is tagged only on a commit where all passed.
+
+| Job | Covers | Result, 24 December 2026 |
+|---|---|---|
+| Build and test | formatting, vet, staticcheck, all tests, race detector, 20 s of fuzzing | passed |
+| Vulnerability scan | `govulncheck` | nothing reachable |
+| Helm chart | lint, rendering, permission tests | passed |
+| VPA baseline | 300 random histories against upstream's own code | identical results |
+| Reproduce published results | 12 synthetic configurations, 16 tables, 26 quoted figures, on x86 | reproduced; largest numerical difference 5 in 10^13, every decision identical |
+| End to end, Kubernetes 1.34 and 1.37 | discovery to recommendation, namespace-only permissions, apply mode, Prometheus outage | passed on both; ready again 6 to 8 s after the outage |
+
+The end-to-end sequence and the benchmarks were also run locally: 10,000 workloads took 14.8 s
+with a 198 MB peak, against 14.5 s and 182 MB published, which is the variation between runs.
+Statement coverage is 71%, counting `main` packages and measurement tools that have no unit
+tests.
+
+Two weaknesses of the tests themselves came up. The check that an idle workload is recommended
+a smaller request had been skipped in CI for lack of history; it now waits, and fails if none arrives. And
+the reproduction job checks trace *tables* from committed per-service results; repeating the
+step from the raw traces needs the 27 GB download and is not automated.
 
 One CI failure was found while preparing this release: apply mode had changed memory before CPU
 was decided. It was a real flaw, not a flaky test, and is defect 10 in the audit.
@@ -122,7 +141,8 @@ helm install cost-optimizer oci://ghcr.io/anishc23/charts/k8s-cost-optimizer --v
   --set prometheus.address=http://prometheus.monitoring.svc.cluster.local:9090
 ```
 
-_Filled in after the release run._
+The release carries a signed image for amd64 and arm64 with SBOM and provenance, the chart, and
+the CLI for Linux and macOS with checksums.
 
 From the raw traces: `make traces-fetch traces` (27 GB). Requirements and caveats:
 [reproducibility.md](research/reproducibility.md).

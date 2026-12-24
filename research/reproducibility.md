@@ -17,7 +17,7 @@ make analysis      # figures 1-11 and their tables
 
 Results are deterministic: traces are generated from seeds, and parallelism does not
 affect them. On arm64, where they were produced, re-running gives identical files. On x86 the
-numbers differ from the 14th significant digit on, because the two round multiply-adds
+numbers differ by at most 5 parts in 10^13, because the two round multiply-adds
 differently; every decision and count is the same. The comparison allows for 1 part in 10^9. Each run writes a provenance file
 with the configuration hash, code version and parameters.
 

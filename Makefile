@@ -2,7 +2,7 @@
 #
 # `make help` lists the targets. The important ones:
 #   make test         — the full test suite
-#   make experiments  — regenerate every experimental result (~2 min)
+#   make experiments  — regenerate every experimental result (~1 min)
 #   make analysis     — regenerate every figure and table
 #   make verify       — everything CI runs
 
@@ -98,7 +98,7 @@ lint-chart: ## Lint and render the Helm chart
 	@echo "chart renders"
 
 .PHONY: verify
-verify: fmt vet staticcheck test lint-chart ## Everything CI runs
+verify: fmt vet staticcheck test lint-chart ## Quick checks before a push; CI adds race, fuzz, reproduce and e2e
 	@git diff --exit-code -- '*.go' \
 	  || (echo "ERROR: gofmt produced changes; commit them" && exit 1)
 	@echo "verify: OK"
@@ -118,7 +118,7 @@ experiment-smoke: ## Fast pipeline check (~1s)
 	go run ./cmd/experiment -config experiments/configs/smoke.yaml
 
 .PHONY: experiments
-experiments: ## Regenerate every experimental result (~2 min)
+experiments: ## Regenerate every experimental result (~1 min)
 	@for e in $(EXPERIMENTS); do \
 	  printf '%-32s' "$$e"; \
 	  go run ./cmd/experiment -config experiments/configs/$$e.yaml 2>&1 \
