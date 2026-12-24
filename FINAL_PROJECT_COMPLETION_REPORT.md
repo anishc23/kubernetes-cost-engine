@@ -141,8 +141,11 @@ helm install cost-optimizer oci://ghcr.io/anishc23/charts/k8s-cost-optimizer --v
   --set prometheus.address=http://prometheus.monitoring.svc.cluster.local:9090
 ```
 
-The release carries a signed image for amd64 and arm64 with SBOM and provenance, the chart, and
-the CLI for Linux and macOS with checksums.
+The [release](https://github.com/anishc23/kubernetes-cost-engine/releases/tag/v0.3.0) carries a
+signed image for amd64 and arm64 with SBOM and provenance, the chart, and the CLI for Linux and
+macOS with checksums. Checked after publishing, without credentials: the image and chart can be
+pulled, the image runs and reports commit `96f5aa9`, its signature belongs to this repository's
+release workflow, and the macOS CLI and the chart match their checksums.
 
 From the raw traces: `make traces-fetch traces` (27 GB). Requirements and caveats:
 [reproducibility.md](research/reproducibility.md).
@@ -258,7 +261,8 @@ Preparation: [interview-guide.md](docs/interview-guide.md).
   advice can be trusted: 49,800 simulated conditions and 6,704 production services from Google and
   Alibaba traces."
 - **Topics** (set): 15, among them `kubernetes`, `rightsizing`, `prometheus`, `systems-research`
-  and `reproducible-research`. No change recommended.
+  and `reproducible-research`. Recommended change: remove `distributed-systems`, which promises
+  more than the project contains (see C).
 - **README:** question, findings, architecture, demo, quick start, limits. The first screen
   states the problem and links the explorer.
 - **Release:** v0.3.0, marked latest. Pin the repository on your profile.
