@@ -13,7 +13,9 @@ justify. Every entry below follows from that.
 **Symptom:** `optimizer_prometheus_query_errors_total{reason="unreachable"}` rises;
 `/readyz` returns 503; the analysis cycle fails.
 
-**Behaviour:** The previous snapshot is retained and continues to be served.
+**Behaviour:** Refused connections and 429/5xx answers are retried twice with
+backoff. If every workload still fails, the previous snapshot is retained and
+continues to be served.
 Liveness (`/healthz`) keeps passing, deliberately — a liveness probe that failed
 here would restart a healthy optimizer and turn a dependency outage into a crash
 loop, making recovery slower.
@@ -173,9 +175,10 @@ rather than solved, since a tool cannot fix its host's clock.
 ### Apply mode applies something harmful
 
 **Behaviour, in layers:** mutation is off by default and requires two independent
-settings; only requests are patched, never limits; `BLOCKED` and
-`INSUFFICIENT_DATA` are never applied; reductions are bounded by
-`applyMaxDecreaseFraction`; the `delete` verb is never granted.
+settings plus a label on the workload; only requests are patched, never limits;
+`BLOCKED`, `INSUFFICIENT_DATA`, `HIGH` and `UNKNOWN` risk are never applied; step
+size, changes per cycle and time between changes are bounded; the `delete` verb is
+never granted.
 
 **If it happens anyway:** `kubectl rollout undo` restores the previous pod
 template. Keep apply mode scoped to a namespace until you trust it.

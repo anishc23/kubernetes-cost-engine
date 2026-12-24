@@ -71,7 +71,7 @@ The production path is validated separately and by different means: a `kind`
 cluster runs a real load generator whose metrics travel the real
 cAdvisor → Prometheus → optimizer path (`test/e2e`). That confirms the collection
 machinery works but provides no ground truth. The two methods are complementary,
-and [experimental_setup.md](experimental_setup.md) states which results come from
+and [experiments.md](experiments.md) states which results come from
 which.
 
 ## Train/test separation

@@ -423,7 +423,7 @@ hand.
 |---|---|
 | [research_questions.md](research_questions.md) | RQs and falsifiable predictions |
 | [methodology.md](methodology.md) | Censoring, replay, metrics, statistics |
-| [experimental_setup.md](experimental_setup.md) | Workload catalog, configs, reproduction |
+| [experiments.md](experiments.md) | Workload catalog, configs, reproduction |
 | [results.md](results.md) | Full results with figures |
 | [discussion.md](discussion.md) | Interpretation and implications |
 | [limitations.md](limitations.md) | What the system does not do |

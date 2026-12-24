@@ -83,6 +83,10 @@ cover: ## Report test coverage by package
 bench: ## Run benchmarks
 	go test -run '^$$' -bench=. -benchmem ./internal/... ./pkg/...
 
+.PHONY: bench-prometheus
+bench-prometheus: ## Benchmark the queries against a real Prometheus (needs Docker)
+	./scripts/bench-prometheus.sh
+
 .PHONY: lint-chart
 lint-chart: ## Lint and render the Helm chart
 	helm lint $(CHART)

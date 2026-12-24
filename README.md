@@ -257,7 +257,7 @@ study, or [`docs/architecture.md`](docs/architecture.md) for the system.
 **Research** — [Technical report](research/technical_report.md) ·
 [Research questions](research/research_questions.md) ·
 [Methodology](research/methodology.md) ·
-[Experimental setup](research/experimental_setup.md) ·
+[Experimental setup](research/experiments.md) ·
 [Results](research/results.md) ·
 [Discussion](research/discussion.md) ·
 [Limitations](research/limitations.md) ·

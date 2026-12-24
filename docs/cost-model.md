@@ -141,6 +141,19 @@ audit in one page.
 **A team that wants to know what their cluster costs should use Kubecost or
 OpenCost.** No claim to the contrary is made here.
 
+## From capacity to nodes
+
+The API summary and `koctl recommend` also report a node-level estimate. It packs
+every analysed pod onto nodes of `cost.instanceType` with 90% of each node
+allocatable (best-fit decreasing), before and after the recommendations, and counts
+whole nodes.
+
+| Figure | Answers | Bias |
+|---|---|---|
+| Allocation savings | How much reserved capacity is freed, at a unit price? | Upper bound |
+| Node savings | How many fewer nodes would these pods need if repacked? | Ignores affinity, disruption budgets, other workloads and mixed node types |
+| Realised savings | How much smaller was the bill? | Not measured by this project |
+
 ## Worked example
 
 ```

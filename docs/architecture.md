@@ -102,7 +102,8 @@ Gate order is also not arbitrary:
 
 1. `analysis.apply` defaults to false.
 2. `rbac.allowApply` defaults to false, so the service account has no write verbs.
-3. `BLOCKED` and `INSUFFICIENT_DATA` are never applied even in apply mode.
+3. A workload is changed only if it carries the label
+   `cost-optimizer.io/apply=enabled`.
 
 Any one of these alone would prevent accidental mutation. All three are present
 because the failure mode — restarting every pod in a production workload with a
@@ -127,10 +128,15 @@ that no longer exists.
 | `internal/model` | Domain types: `Series`, `Workload`, `Recommendation`. No dependencies on anything else in the project. |
 | `internal/stats` | Percentiles, summaries, bootstrap intervals. Deliberately free of domain types. |
 | `internal/recommender` | Strategies, gates, the engine, the policy. The core. |
-| `internal/cost` | Allocation-based cost model and instance price catalog. |
+| `internal/cost` | Allocation-based cost model, instance price catalog, node packing. |
+| `internal/calibrate` | Safety margins from backtests (split conformal prediction). |
+| `internal/apply` | Which recommendations may be written to the cluster, and how fast. |
 | `internal/kube` | Discovery, owner resolution, OOM evidence, patching. |
 | `internal/promapi` | Prometheus queries. The only place PromQL appears. |
 | `internal/simulator` | Generative workloads, censoring, counterfactual replay. |
+| `internal/trace` | Ingestion and normalisation of public production traces. |
+| `internal/tracestudy` | Evaluation of the engine and baselines on those traces. |
+| `internal/baseline` | The VPA target algorithm, for comparison. |
 | `internal/experiment` | Matrix expansion, provenance, result records. Contains no right-sizing logic. |
 | `internal/api` | Analysis service and HTTP handlers. |
 | `internal/config` | Configuration loading and validation. |
@@ -144,67 +150,10 @@ deployed.
 
 ## Scaling
 
-The current design is tested at tens of workloads. What follows is a *design*,
-not an implementation, and no performance claim is made about it.
-
-| Workloads | Per cycle | Status |
-|---|---|---|
-| 10 | ~20 Prometheus queries | measured; sub-second |
-| 100 | ~200 queries | expected to work as built |
-| 1,000 | ~2,000 queries | needs concurrency tuning and a longer interval |
-| 10,000 | ~20,000 queries | needs recording rules |
-| 100,000 | — | needs sharding |
-
-**The binding constraint is Prometheus query volume, not optimizer CPU** — and
-that is a measurement rather than an assumption:
-
-```
-$ make bench
-BenchmarkRecommend/7day-10        4786     252338 ns/op    330576 B/op    56 allocs/op
-BenchmarkSummarize/7day-10        4482     239456 ns/op     81952 B/op     2 allocs/op
-```
-
-A full recommendation for one workload over a 7-day window at 1-minute resolution
-costs **252 µs**. Ten thousand workloads is therefore ~2.5 CPU-seconds per cycle —
-negligible against a 15-minute interval.
-
-The same ten thousand workloads require **30,000 Prometheus range queries** (CPU,
-memory and throttling per container), each returning ~10,000 samples. That is
-where the time and the risk go.
-
-The batched-percentile path is worth its complexity for the same reason it is not
-the bottleneck — one sort serving four quantiles measures 175 µs against 698 µs
-for four separate calls:
-
-```
-BenchmarkPercentilesVersusIndividual/batched-10       6110    174788 ns/op
-BenchmarkPercentilesVersusIndividual/individual-10    1711    697941 ns/op
-```
-
-(Measured on an Apple M5, `go test -bench`. Absolute figures will differ by
-machine; the ratio between compute and query cost is the durable part.)
-
-What would have to change, in the order it would become necessary:
-
-1. **Recording rules.** Precompute per-container aggregates in Prometheus so the
-   optimizer reads one cheap series instead of aggregating at query time. This is
-   the single highest-leverage change and would likely carry the design to ~10,000
-   workloads on its own.
-2. **Informers instead of list calls.** Replace periodic `List` with shared
-   informers and a watch, so discovery cost becomes proportional to churn rather
-   than to cluster size.
-3. **Staggered analysis.** Analyse a fraction of workloads per cycle rather than
-   all of them, spreading query load. Recommendations change slowly; a workload
-   analysed every hour instead of every 15 minutes loses little.
-4. **Sharding by namespace.** Horizontal partitioning with a coordinator for the
-   cluster-wide summary. Only at this point does the monolith stop being adequate,
-   which is why it is last.
-5. **Persistence.** Snapshots are in memory today. At scale, a store would allow
-   recommendation history, drift detection and restart without re-derivation.
-
-Deliberately absent: a message queue, a service mesh, a database. None of them
-addresses the actual constraint, which is the number of range queries issued
-against Prometheus.
+[scalability.md](scalability.md) covers how far the design goes and what would
+change beyond that; [performance.md](performance.md) has the measurements. In
+short: Prometheus is the constraint, not the optimizer, and at measured query rates
+10,000 workloads cost it about a minute per cycle.
 
 ## Failure modes
 

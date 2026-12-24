@@ -31,12 +31,18 @@ Setting either alone does nothing:
   explanatory message, not at runtime.
 - `allowApply: true` without `apply: true` grants permission the engine never uses.
 
+Even with both set, only workloads carrying this label are ever changed:
+
+```bash
+kubectl label deployment/<name> cost-optimizer.io/apply=enabled
+```
+
 They are separate so that a single typo, a careless `--set`, or a copied values
 file cannot enable cluster mutation.
 
 ### What apply mode can and cannot touch
 
-**Can:** `patch`/`update` on Deployments, StatefulSets and DaemonSets — enough to
+**Can:** `patch` on Deployments, StatefulSets and DaemonSets — enough to
 change resource requests.
 
 **Cannot, by construction:**
@@ -53,6 +59,22 @@ change resource requests.
 - **Reduce by more than `applyMaxDecreaseFraction`** (default 0.5) in one step. A
   95% cut may be correct; applying it unattended is not a risk the tool should
   take on an operator's behalf.
+- **Act on `HIGH` or `UNKNOWN` risk**, set a request above the container's limit, or
+  add a request where none was declared.
+- **Change more than `applyMaxPerCycle` workloads** (default 5) per cycle, or the
+  same workload twice within `applyCooldown` (default 24h). Increases go first.
+
+Each change is dry-run on the API server before it is made. The patch names the
+`resourceVersion` that was analysed, so an edit made in the meantime wins. Before
+and after values are logged with the policy ID, and the workload is annotated with
+the time and policy.
+
+**Know before enabling it:** changing a pod template restarts the workload's pods.
+Lowering a request that equals its limit moves the pod from Guaranteed to Burstable
+QoS, which makes it more likely to be evicted under node pressure. If a
+HorizontalPodAutoscaler targets CPU utilisation, lowering the request raises the
+measured utilisation and adds replicas; the optimizer does not detect this, so do
+not label such workloads.
 
 ## RBAC
 
@@ -140,6 +162,17 @@ after a successful start, which is an unpleasant thing to debug.
 - `go mod tidy` keeps the dependency set minimal: client-go, the Prometheus client,
   and yaml. No transitive web frameworks.
 - Multi-stage build; no build tooling in the runtime image.
+- `govulncheck` runs on every push and weekly. It found 15 reachable standard
+  library vulnerabilities when first added; all are fixed.
+- GitHub Actions are pinned to commit hashes, not tags.
+- Release images are scanned with Trivy before publication, carry an SBOM and
+  build provenance, and are signed without a stored key:
+
+  ```bash
+  cosign verify ghcr.io/anishc23/k8s-cost-optimizer:latest \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity-regexp '^https://github.com/anishc23/kubernetes-cost-engine/'
+  ```
 - `-trimpath` so build paths do not leak into the binary.
 
 ## Operational guidance

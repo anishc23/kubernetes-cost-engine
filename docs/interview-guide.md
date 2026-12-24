@@ -120,7 +120,9 @@ resolution*, and finer-grained workloads would make it worse, not better.
 **Why one query per workload rather than per pod?**
 
 The workload shares one request, so the engine needs the aggregate behaviour of
-the replica set. I `sum()` with an anchored pod regex. The anchoring matters — an
+the replica set. I take the `max` over pods, with an anchored pod regex: a request
+applies to each pod, so summing would size a 3-replica service at three times its
+need. I know because an earlier version did exactly that. The anchoring matters — an
 unanchored pattern for a workload named `api` would also match `api-gateway`'s
 pods, and you'd compute one workload's recommendation from another's usage.
 
@@ -237,23 +239,22 @@ cycle so an empty result set is never served as "nothing to optimise".
 
 **How would this scale to 100,000 workloads?**
 
-It wouldn't, as built, and I'd want to be precise about *why*: the binding
-constraint is Prometheus query volume, not optimizer CPU. Three range queries per
-container per cycle, and a 7-day range at 1-minute resolution is ~10,000 samples
-per series.
+Not as one instance, and I can say where it stops. The constraint is Prometheus,
+not the optimizer: three range queries per container per cycle, 10,080 points
+each. I backfilled a real Prometheus and measured 350 to 660 of these queries per
+second on 4 CPUs. So 10,000 workloads cost it about a minute per cycle, and 100,000
+would take longer than the default interval.
 
-In the order I'd do it:
+In the order I'd do it: lengthen the interval, since recommendations move over days;
+coarsen the step, because transferring points dominates; then shard by namespace,
+which the configuration already allows.
 
-1. **Recording rules** — precompute per-container aggregates in Prometheus. Highest
-   leverage by far; probably carries you to ~10,000 on its own.
-2. **Informers instead of List** — discovery cost proportional to churn, not
-   cluster size.
-3. **Staggered analysis** — analyse a fraction per cycle. Recommendations change
-   slowly.
-4. **Shard by namespace** — only here does the monolith stop being adequate.
+I used to say recording rules were the highest-leverage fix. I measured it: they
+halve one of the three queries. Moving 10,080 points costs the same whether they
+were precomputed or not.
 
-I'd resist reaching for a queue or a service mesh: neither addresses the actual
-constraint.
+I'd resist informers, a queue or leader election. None touches the constraint, and
+[scalability.md](scalability.md) says why for each.
 
 **Why a monolith rather than separate controller and API services?**
 
