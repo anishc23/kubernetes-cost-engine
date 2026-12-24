@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -299,7 +300,7 @@ func (s *Server) handleRecommendations(w http.ResponseWriter, r *http.Request) {
 
 	// minSavings lets a dashboard show only material opportunities without
 	// transferring every workload in a large cluster.
-	var minSavings float64
+	minSavings := math.Inf(-1)
 	if v := q.Get("min_savings_usd"); v != "" {
 		parsed, err := strconv.ParseFloat(v, 64)
 		if err != nil {

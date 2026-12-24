@@ -8,16 +8,17 @@ beyond that. Measurements are in [performance.md](performance.md).
 | Resource | Growth | At 10,000 single-container workloads |
 |---|---|---|
 | Prometheus queries | 3 per container per cycle | 30,000 per cycle |
-| Optimizer CPU | about 1.4 s wall time per 1,000 workloads | about 14 s per cycle |
-| Optimizer memory | concurrency × one workload's series, plus about 2 KB per result | tens of MB |
-| Kubernetes API | 5 list calls per namespace per cycle | independent of workload count |
+| Optimizer time | linear, about 1.4 s per 1,000 workloads | 14.5 s per cycle (measured) |
+| Optimizer memory | concurrency × one workload's series, plus about 3 KB per result | 182 MB peak, 28 MB between cycles (measured) |
+| Kubernetes API | 4 or 5 list calls per namespace per cycle | independent of workload count |
 
 Prometheus is the constraint. At the measured 350 to 660 queries/s, 30,000 queries
 take **about a minute** of a 15-minute cycle on a 4-CPU server that has nothing
 else to do.
 
-That is an extrapolation from 100 workloads, not a test at 10,000. The optimizer's
-own path has been run at 1,000 workloads and end to end on a cluster of four.
+The optimizer's own path has been run with 10,000 workloads, against a stand-in that
+answers instantly. The minute of Prometheus time is extrapolated from a server holding 100
+workloads. End to end on a cluster, it has been run with a handful.
 
 ## What to change first, and when
 

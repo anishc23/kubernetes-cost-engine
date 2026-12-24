@@ -1,7 +1,7 @@
 """Analysis of the external-validation study on production traces.
 
 Reads experiments/results/traces/ and writes the tables, the verdict on each
-pre-registered hypothesis, and figures 12-15. The design is fixed by
+pre-registered hypothesis, and figures 12-16. The design is fixed by
 research/external_validation_protocol.md; anything beyond it is marked
 exploratory here and in the report.
 
@@ -248,6 +248,48 @@ def failure_causes(data) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def provisioning(data) -> pd.DataFrame:
+    """How far requests miss the need: headroom where they suffice, shortfall where
+    they do not. Services whose need is unknown are left out."""
+    rows = []
+    for ds, df in data.items():
+        for res in ("cpu", "memory"):
+            d = pick(df, res)
+            d = d[(d["eval_censored"] == 0) & (d["need"] > FLOOR)]
+            for name, r in (("declared", np.ones(len(d))), ("revised default", d["revised"]), ("p95 x1.15", d["p95"] * 1.15), ("mean x1.15", d["mean"] * 1.15), ("VPA", d["vpa"])):
+                ratio = np.maximum(np.asarray(r, dtype=float), FLOOR) / d["need"].to_numpy()
+                over, under = ratio[ratio * TOLERANCE >= 1], ratio[ratio * TOLERANCE < 1]
+                rows.append({"dataset": ds, "resource": res, "policy": name, "n": len(d), "over_median": float(np.median(over)),
+                             "over_p90": float(np.quantile(over, 0.9)), "under_share": len(under) / len(d),
+                             "under_median": float(np.median(under)) if len(under) else np.nan})
+    return pd.DataFrame(rows)
+
+
+def drift() -> pd.DataFrame:
+    return pd.concat([pd.read_csv(TRACES / f"{ds}.drift.csv.gz") for ds in DATASETS], ignore_index=True)
+
+
+def drift_verdicts(d) -> pd.DataFrame:
+    """Decision rules D1-D4 of research/drift_protocol.md."""
+    out = []
+    for (ds, res), g in d.groupby(["dataset", "resource"], sort=False):
+        p = g[g.policy != "daily, margin sweep"].set_index("policy")
+        sweep = g[g.policy == "daily, margin sweep"]
+        ratio = p.loc["daily"].fail_lo / p.loc["static"].fail_lo
+        s = p.loc["shift-aware"]
+        better = sweep[(sweep.fail_lo <= s.fail_lo) & (sweep.reserved <= s.reserved)]
+        a = p.loc["adaptive conformal"].fail_lo
+        c = p.loc["daily"].change_rate
+        for h, ok, why in (
+            ("D1", ratio <= 0.5, f"daily fails on {100 * p.loc['daily'].fail_lo:.1f}% of service-days, static on {100 * p.loc['static'].fail_lo:.1f}%"),
+            ("D2", better.empty, "no fixed margin matches it" if better.empty else f"daily x{better.margin.iloc[0]:.2f} fails and reserves no more"),
+            ("D3", 0.04 <= a <= 0.06, f"fails on {100 * a:.1f}%; without adaptation {100 * p.loc['conformal'].fail_lo:.1f}%"),
+            ("D4", c <= 0.10, f"requests change on {100 * c:.1f}% of service-days"),
+        ):
+            out.append({"hypothesis": h, "dataset": ds, "resource": res, "supported": bool(ok), "evidence": why})
+    return pd.DataFrame(out)
+
+
 def packing() -> pd.DataFrame:
     rows = []
     for ds in DATASETS:
@@ -411,6 +453,32 @@ rate, judged on services not used for calibration. Bars are cut at -60%. The max
 is the cheapest base in all four cases.""")
 
 
+def fig_drift(plt, d):
+    fig, axes = plt.subplots(1, 4, figsize=(11, 3.2))
+    marks = {"static": ("X", "black"), "daily": ("D", "black"), "shift-aware": ("^", common.COLOR_RISK),
+             "adaptive conformal": ("o", "#009E73"), "VPA": ("s", "black")}
+    for ax, ((ds, res), g) in zip(axes, d.groupby(["dataset", "resource"], sort=False)):
+        sweep = g[g.policy == "daily, margin sweep"]
+        ax.plot(100 * sweep.reserved, 100 * sweep.fail_lo, color=common.COLOR_NEUTRAL, lw=2, label="daily, margin 1 to 2")
+        for name, (mk, color) in marks.items():
+            r = g[g.policy == name].iloc[0]
+            ax.plot(100 * r.reserved, 100 * r.fail_lo, mk, color=color, ms=6, label=name, zorder=4)
+        ax.set_yscale("log")
+        ax.set_yticks([0.1, 0.3, 1, 3, 10, 30], ["0.1", "0.3", "1", "3", "10", "30"])
+        ax.set_ylim(0.08, 40)
+        ax.minorticks_off()
+        ax.set_title(f"{LABEL[ds]}: {'CPU' if res == 'cpu' else 'memory'}")
+        ax.set_xlabel("reserved, of declared (%)")
+    axes[0].set_ylabel("failing service-days (%)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=6, bbox_to_anchor=(0.5, -0.1))
+    fig.tight_layout()
+    common.save(fig, "fig16_drift", """
+Policies followed day by day. The line is the simplest policy, the maximum of the last
+four days recomputed every day, at margins from 1 (left) to 2. Policies above the line
+are worse than choosing another margin. Log scale; certain failures only.""")
+
+
 def fig_windows(plt, win):
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
     for ax, kind, label in ((axes[0], "window", "history used (days, log scale)"), (axes[1], "horizon", "days since the recommendation (log scale)")):
@@ -444,10 +512,12 @@ def main():
     fig_tradeoff(plt, data)
     fig_coverage(plt, cov)
     fig_windows(plt, win)
+    fig_drift(plt, drift())
     eq = equal_reliability(data)
     fig_equal_reliability(plt, eq)
     for t, name in ((eq, "equal_reliability"), (revision(data), "revision"), (random_splits(data), "random_splits"),
-                    (failure_causes(data), "failure_causes"), (packing(), "packing")):
+                    (failure_causes(data), "failure_causes"), (packing(), "packing"), (provisioning(data), "provisioning"),
+                    (drift(), "drift"), (drift_verdicts(drift()), "drift_hypotheses")):
         common.write_table(t.set_index("dataset"), f"trace_{name}")
     v = verdicts(data, strat, cov, win, rep)
     common.write_table(pd.DataFrame(v).set_index("hypothesis"), "trace_hypotheses")

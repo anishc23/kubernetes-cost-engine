@@ -2,31 +2,50 @@
 
 ## Shape of the system
 
+```mermaid
+flowchart LR
+  subgraph sources [Where usage comes from]
+    prom[Prometheus]
+    sim[Simulator]
+    traces[Google and Alibaba traces]
+  end
+  k8s[Kubernetes API] -- "workloads, requests, OOM evidence" --> engine
+  prom -- "model.Series" --> engine
+  sim -- "model.Series" --> engine
+  traces -- "model.Series" --> engine
+  subgraph engine [Recommendation engine]
+    strategy[Strategy: statistics only] --> gates[Gates: evidence and current request]
+  end
+  engine --> snap[(Snapshot)]
+  snap --> api[REST API, metrics, koctl]
+  snap -- "opted-in workloads" --> apply[Apply controller]
+  apply -- "bounded patch" --> k8s
+  engine --> study[Experiments and trace study]
 ```
-                         Kubernetes API (client-go)
-                                    │
-                     discovery: workloads, declared requests,
-                     controller ownership, restart/OOM evidence
-                                    │
-   Prometheus ──────────────────────┤
-   usage history                    │
-                                    ▼
-                       ┌────────────────────────┐
-                       │     model.Series       │◄──── internal/simulator
-                       │  (the single boundary) │      (research mode)
-                       └───────────┬────────────┘
-                                   ▼
-                        Recommendation engine
-                  ┌────────────────┴────────────────┐
-                  │  Strategy   — pure statistics   │
-                  │  Gate chain — safety rules      │
-                  └────────────────┬────────────────┘
-                   ┌───────────────┴───────────────┐
-                   ▼                               ▼
-             Cost estimate                  Risk classification
-                   └───────────────┬───────────────┘
-                                   ▼
-                    REST API  ·  CLI  ·  Prometheus metrics
+
+One analysis cycle:
+
+```mermaid
+sequenceDiagram
+  participant S as Service
+  participant K as Kubernetes API
+  participant P as Prometheus
+  participant E as Engine
+  S->>K: list pods and controllers per namespace
+  loop each workload, 8 at a time
+    S->>P: CPU, memory, throttling (range queries)
+    P-->>S: up to 10,080 points each
+    S->>E: series and evidence
+    E-->>S: recommendation with reasons
+  end
+  alt every workload failed
+    S->>S: keep the previous snapshot
+  else
+    S->>S: publish a new snapshot
+    opt apply mode
+      S->>K: dry run, then patch if unchanged since listing
+    end
+  end
 ```
 
 ## The decisions that shaped it

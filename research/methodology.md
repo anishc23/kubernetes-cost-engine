@@ -74,6 +74,14 @@ machinery works but provides no ground truth. The two methods are complementary,
 and [experiments.md](experiments.md) states which results come from
 which.
 
+## On production traces
+
+The traces record usage, not demand, so this method does not apply to them. The
+[external validation](external_validation.md) uses the same engine and constraints but
+reports bounds where usage was capped. Code and results are kept apart:
+`internal/simulator` and `internal/experiment` for synthetic workloads,
+`internal/trace` and `internal/tracestudy` for traces.
+
 ## Train/test separation
 
 Each trace is split into a **fitting window**, which the engine may observe, and a

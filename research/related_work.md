@@ -58,6 +58,24 @@ need used here is the same idea at the level of one container's request.
 **Resource Central** (Cortez et al., SOSP 2017) [7] shows that VM behaviour in
 Azure is predictable from history and uses the predictions in resource management.
 
+**Cohen et al.** (SIGMETRICS 2017) [17]† formulate overcommitment as bin packing with
+chance constraints: capacity may be exceeded, but only with a stated probability. The
+target failure rate used here is the same idea applied to one request at a time, estimated
+from data rather than from an assumed distribution.
+
+**Kumbhare et al.** (USENIX ATC) [18]† use predictions of workload behaviour to
+oversubscribe power, and **Ambati et al.** (OSDI 2020) [19] lend out unused VM capacity
+while protecting its owner. Both accept that estimates fail and design for it, which the
+[drift study](drift.md) suggests is necessary here as well.
+
+## Online control
+
+**FIRM** (Qiu et al., OSDI 2020) [20]† manages fine-grained resources for microservices from
+live telemetry and learned models, against latency objectives. **ElasticDocker**
+(Al-Dhuraibi et al., IEEE CLOUD 2017) [21] resizes containers while they run. Such systems
+react within seconds and need no forecast. A request set from history, as studied here, is
+the slower outer loop.
+
 ## Traces
 
 **Reiss et al.** (SoCC 2012) [8] characterise the 2011 Google trace, including the
@@ -115,3 +133,12 @@ results from a live production cluster.
 14. R. F. Barber, E. J. Candès, A. Ramdas, R. J. Tibshirani. *Conformal prediction beyond exchangeability.* Annals of Statistics, 2023. doi:10.1214/23-aos2276
 15. I. Gibbs, E. Candès. *Adaptive Conformal Inference Under Distribution Shift.* arXiv:2106.00170, 2021.
 16. C. F. Manski. *Partial Identification of Probability Distributions.* Springer 2003. doi:10.1007/b97478
+17. M. C. Cohen, P. W. Keller, V. Mirrokni, M. Zadimoghaddam. *Overcommitment in Cloud Services: Bin Packing with Chance Constraints.* SIGMETRICS 2017. doi:10.1145/3078505.3078530
+18. A. Kumbhare et al. *Prediction-Based Power Oversubscription in Cloud Platforms.* USENIX ATC. arXiv:2010.15388
+19. P. Ambati et al. *Providing SLOs for Resource-Harvesting VMs in Cloud Platforms.* OSDI 2020.
+20. H. Qiu et al. *FIRM: An Intelligent Fine-Grained Resource Management Framework for SLO-Oriented Microservices.* OSDI 2020. arXiv:2008.08509
+21. Y. Al-Dhuraibi, F. Paraiso, N. Djarallah, P. Merle. *Autonomic Vertical Elasticity of Docker Containers with ElasticDocker.* IEEE CLOUD 2017. doi:10.1109/CLOUD.2017.67
+
+The search covered these venues by title and topic through Crossref, Semantic Scholar and
+arXiv. It was not a systematic review, and nothing suitable was found in IEEE Transactions
+on Cloud Computing.

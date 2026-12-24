@@ -194,6 +194,30 @@ So a margin should be calibrated on the cluster where it is used, recalibrated o
 and not treated as a guarantee. That is how the optional
 `calibration` setting works. It is off by default.
 
+## Where the misses fall
+
+Request divided by need, for services whose need is known. "Over" describes requests that
+sufficed, "under" those that did not.
+
+| | | Over: median | Over: 90th pct. | Under: share | Under: median |
+|---|---|---:|---:|---:|---:|
+| Google, CPU | declared | 8.3× | 57× | 14% | 0.67× |
+| | revised default | 1.7× | 5.8× | 3.1% | 0.37× |
+| | VPA | 1.4× | 2.4× | 19% | 0.45× |
+| Google, memory | declared | 2.2× | 18× | 11% | 0.91× |
+| | revised default | 1.3× | 2.2× | 2.2% | 0.86× |
+| | VPA | 1.2× | 2.0× | 4.0% | 0.87× |
+| Alibaba, CPU | declared | 18× | 44× | 0% | |
+| | revised default | 2.0× | 4.7× | 4.4% | 0.63× |
+| | VPA | 1.2× | 1.3× | 33% | 0.69× |
+
+The revised default fails seldom but, on CPU, badly: a typical miss on Google covers only
+37% of the need. Those are services that changed, not ones that were slightly
+underestimated. Memory misses are small, typically within 15% of enough.
+
+Computing any of these recommendations takes about 0.2 ms per container for a week of
+one-minute samples, VPA's included, so cost of computation does not separate them.
+
 ## Two limits on any such recommendation
 
 **Recommendations go stale.** Fitted once on Google's trace and left alone, the
@@ -201,6 +225,9 @@ memory default was too small for 2.3% of jobs after one day, 5.8% after four and
 15.1% after ten.
 
 ![History and staleness](../analysis/figures/fig14_trace_windows.png)
+
+[drift.md](drift.md) follows policies day by day and tests whether change detection or
+adaptive margins help. They hardly do.
 
 **Averages hide peaks.** Everything above judges CPU on 5-minute means, which is
 what `rate()` produces. Judged on the peak within each 5 minutes, the protocol-time

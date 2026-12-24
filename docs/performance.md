@@ -18,11 +18,15 @@ one-minute samples, each query returns 10,080 points.
 `BenchmarkCycle` runs that whole path over HTTP against a stand-in that answers
 instantly, so it measures the optimizer's own cost:
 
-| Workloads | Queries | Time | Kept in memory afterwards |
-|---:|---:|---:|---:|
-| 10 | 30 | 20 ms | 0.9 MB |
-| 100 | 300 | 145 ms | 1.4 MB |
-| 1,000 | 3,000 | 1.4 s | 2.2 MB |
+| Workloads | Queries | Time | Peak heap | Kept afterwards | GC pauses |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 30 | 20 ms | | 0.9 MB | |
+| 100 | 300 | 145 ms | | 1.4 MB | |
+| 1,000 | 3,000 | 1.3 s | 43 MB | 3 MB | 63 ms |
+| 10,000 | 30,000 | 14.5 s | 182 MB | 28 MB | 114 ms |
+
+Time grows linearly. At 10,000 workloads the peak heap is about a third of the chart's
+512Mi limit. Pauses are totals for the cycle, spread over hundreds of collections.
 
 Profiling the 1,000-workload case:
 
@@ -40,8 +44,29 @@ The snapshot served by the API used to hold a reference to every raw series unti
 the next cycle, 15 minutes later. Nothing read them. At 1,000 workloads that kept
 **662 MB** alive, more than the chart's own 512Mi limit: a tool meant to prevent
 OOM kills would have been killed at roughly 800 workloads. Attaching the series to
-a private copy of each workload reduced it to 2.2 MB.
+a private copy of each workload reduced it to 2 to 3 MB.
 `TestSnapshotDoesNotRetainUsageSeries` keeps it that way.
+
+## API latency
+
+From a snapshot in memory, measured at the handler (`BenchmarkAPI`):
+
+| Request | 100 workloads | 10,000 workloads |
+|---|---:|---:|
+| `/summary` | 4 µs | 4 µs |
+| `/recommendations/{ns}/{name}` | 7 µs | 42 µs |
+| `/recommendations`, all of them | 0.4 ms | 36 ms, 87 MB allocated |
+
+The full listing is the one expensive request. Clients of large clusters should filter;
+`limit` shortens the response but not the work.
+
+## Kubernetes API requests
+
+One request for the list of namespaces and four per namespace (pods, Deployments,
+StatefulSets, CronJobs; a fifth with DaemonSets), whatever the number of workloads.
+`TestDiscoveryRequestCount` checks it. The client is limited to 50 requests per second with
+bursts of 100. Lists are not paginated, so a namespace with very many pods means one
+large response.
 
 ## What Prometheus can serve
 

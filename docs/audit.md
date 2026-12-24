@@ -12,8 +12,8 @@ what the code produces.
 
 ## Defects
 
-The code was compared with its documentation, claim by claim. Each defect was
-first reproduced by a failing test.
+The code was compared with its documentation, claim by claim. Defects 1 to 6 and 8 were
+each reproduced by a failing test first, defect 7 by a scanner.
 
 | | Defect | Consequence | Status |
 |---|---|---|---|
@@ -24,6 +24,7 @@ first reproduced by a failing test.
 | 5 | Workload names containing a dot produced invalid PromQL | Those workloads could never be analysed | Fixed |
 | 6 | The throttling ratio divided by at least 1 | Throttling was understated for mostly idle containers | Fixed |
 | 7 | 15 reachable vulnerabilities in the Go standard library | Outdated toolchain, no scanning | Fixed, now scanned in CI |
+| 8 | The API left out workloads that needed *more* resources, since their savings are negative | The workloads most in need of attention were invisible by default. Found later, while writing the API reference. | Fixed |
 
 Defect 1 is the instructive one. It had tests, but they checked the shape of the
 query rather than its meaning, and its error was always on the safe side, so
@@ -51,6 +52,41 @@ five.
 2. No release, published image, signature or vulnerability scan.
 3. Savings only as reserved capacity, with the caveat that this is not money but no
    estimate of the difference.
+
+## Assessment
+
+**Level at the time.** A careful independent project, unusually honest about its limits and
+fully reproducible, whose production path had been tested less thoroughly than its
+research path. Not yet convincing to a systems researcher, for want of real workloads.
+
+**Strongest research contribution.** The evaluation: separating demand from observation,
+scoring on a held-out period, and treating reliability as a constraint.
+
+**Strongest engineering contribution.** One engine shared by production and research, with
+safety rules separate from statistics. It made every later finding directly applicable.
+
+**Most promising directions.** Validation on production traces; margins with a stated
+failure rate; following workloads that change. All three were pursued
+([how they were chosen](../research/research_questions.md#how-they-were-chosen)).
+
+## Roadmap
+
+Ranked by impact relative to effort. "R" serves research, "E" engineering. Written up
+after items 1 to 8 were done, to record the reasoning behind their order; it was not
+published as a plan beforehand.
+
+| | Improvement | For | Effort | Depends on | Success criterion | Main risk | Outcome |
+|---|---|---|---|---|---|---|---|
+| 1 | Fix the defects above | E | Low | | A failing test for each, then passing | Changing recommendations users rely on | Done; behaviour changes are in the release notes |
+| 2 | Validate on production traces | R | High | 1 | Hypotheses fixed beforehand and judged | Usage mistaken for demand | Done: 27 of 40 tests supported |
+| 3 | Compare with VPA | R | Medium | 2 | Baseline equal to upstream on random inputs | An unfair reimplementation | Done: 300 of 300 match |
+| 4 | Calibrated margins | R, E | Low | 2 | Failure rate meets its target out of sample | Assumption fails under drift | Done: holds across services, less so over time |
+| 5 | Measure scalability | E | Low | 1 | Numbers instead of expectations up to 10,000 workloads | A stand-in hides real latency | Done, also against a real Prometheus |
+| 6 | Supply chain and releases | E | Low | 1 | Signed, scanned, publicly pullable image | | Done: v0.2.0 |
+| 7 | Savings in whole nodes | E | Low | | Reports zero when no node is freed | Read as a forecast | Done |
+| 8 | Results explorer | Both | Medium | 2 | Usable without installing anything | Effort spent on looks | Done |
+| 9 | Following workload changes | R | Medium | 2 | Beats a larger margin | No signal in the data | Tested, **not** worth building in |
+| 10 | Live deployment with latency measurement | R | High | A cluster and its users | Failures defined by users' experience | | Open |
 
 ## What was considered and declined
 

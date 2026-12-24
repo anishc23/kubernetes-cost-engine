@@ -40,6 +40,11 @@ type Metrics struct {
 	// ApplyOutcomes counts what apply mode did with each opted-in workload.
 	ApplyOutcomes *prometheus.CounterVec
 
+	// SafetyMargin is the factor in force, which calibration changes over time.
+	SafetyMargin *prometheus.GaugeVec
+	// EstimatedNodes is the packing estimate before and after recommendations.
+	EstimatedNodes *prometheus.GaugeVec
+
 	EstimatedMonthlyCost    prometheus.Gauge
 	EstimatedMonthlySavings prometheus.Gauge
 
@@ -112,6 +117,14 @@ func New() *Metrics {
 			Name: "optimizer_apply_outcomes_total",
 			Help: "Opted-in workloads processed by apply mode, by result (applied, skipped, failed).",
 		}, []string{"result"}),
+		SafetyMargin: f.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "optimizer_safety_margin",
+			Help: "Safety factor applied in the most recent cycle, by resource.",
+		}, []string{"resource"}),
+		EstimatedNodes: f.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "optimizer_estimated_nodes",
+			Help: "Nodes needed to hold the analysed pods if repacked, for current and recommended requests.",
+		}, []string{"requests"}),
 		EstimatedMonthlyCost: f.NewGauge(prometheus.GaugeOpts{
 			Name: "optimizer_estimated_monthly_cost_usd",
 			Help: "Allocation-based monthly cost of current requests across analysed workloads.",

@@ -181,6 +181,8 @@ def build():
          f"Hypotheses and rejection rules were committed before the study ran. {int(hyp.supported.sum())} of {len(hyp)} tests supported them. Held: the ranking of strategies reverses under a reliability constraint (CPU); the maximum is not a bound. Refuted: burstiness marks risky workloads; CPU and memory fail on different workloads."],
         ["Calibrated margins work, within limits",
          "Split conformal margins met a 5% target on average over 500 random splits (4.9%). Under drift over time one case reached 13.9% at a 10% target; moved between clusters, 24%."],
+        ["Adapting to change did not pay off",
+         "Replayed day by day under a second protocol, change detection and online margin adaptation did no better than a slightly larger margin. The failures left over fall on the day a service changes."],
         ["Some questions cannot be answered from usage data",
          f"38% of Alibaba services touched their memory limit, so the memory failure rate there is an interval: {fail(strat.loc[(A, 'memory', 'revised default')].iloc[0])}."],
     ], (0.3, 0.7)))
@@ -194,7 +196,7 @@ def build():
             ("Repository", f"{REPO}, {g['visibility']}, {g['licence']}"),
             ("Description", g["description"]),
             ("History", f"{commits} commits. Contributors on GitHub: {len(g['contributors'])} ({who}). Distinct author addresses: {len(authors)}. Co-author trailers: {'none' if not trailers else 'PRESENT'}."),
-            ("CI", f"Latest completed run on main: {g['ci']}. Jobs: build, race detector and fuzzing; vulnerability scan; VPA baseline check; Helm chart; experiment pipeline; end-to-end on kind including apply mode."),
+            ("CI", f"Latest completed run on main: {g['ci']}. Jobs: build, race detector and fuzzing; vulnerability scan; VPA baseline check; Helm chart; experiment pipeline; end-to-end on Kubernetes 1.34 and 1.37 including apply mode."),
             ("Release", g["release"] or "none yet"),
             ("Published", "Container image and Helm chart on ghcr.io (amd64 and arm64, scanned, SBOM, keyless signature); results explorer on GitHub Pages"),
             ("Languages", languages()),
@@ -215,8 +217,8 @@ def build():
         ("Code", f"{c['impl']:,} lines of Go, {c['test']:,} lines of tests: {c['tests']} test functions, {c['benchmarks']} benchmarks, {c['fuzz']} fuzz target"),
         ("Coverage", f"{min(core.values()):.0f}% to {max(core.values()):.0f}% across packages with tests, {cov.get('kube', 0):.0f}% for the Kubernetes client: " + ", ".join(f"{k} {v:.0f}" for k, v in sorted(cov.items()))),
         ("Evaluation data", f"{n:,} simulated conditions; {services[G]:,} Google jobs and {services[A]:,} Alibaba applications"),
-        ("Performance", "Full cycle for 1,000 workloads: 1.4 s of optimizer time, 3,000 queries. Memory kept between cycles cut from 662 MB to 2.2 MB. A real Prometheus on 4 CPUs answers 350 to 660 of these queries per second."),
-        ("Audit", "Code checked against its documentation; seven defects found and fixed, among them N-replica workloads sized at N times their need (docs/audit.md)"),
+        ("Performance", "Full cycle for 10,000 workloads: 14.5 s of optimizer time and 182 MB peak heap, against a stand-in for Prometheus. Memory kept between cycles at 1,000 workloads cut from 662 MB to about 3 MB. A real Prometheus on 4 CPUs answers 350 to 660 of these queries per second."),
+        ("Audit", "Code checked against its documentation; eight defects found and fixed, among them N-replica workloads sized at N times their need (docs/audit.md)"),
     ]))
 
     s += section("6. CV bullets", Paragraph("Choose two to four. Longer versions and sources: career/resume-bullets.md.", small))
@@ -224,7 +226,7 @@ def build():
         ("Software, systems, SRE, platform", [
             "Built a Kubernetes right-sizing service in Go with client-go and Prometheus: REST API, CLI, Helm chart, signed multi-arch releases, and end-to-end tests on a real cluster in CI.",
             "Implemented opt-in cluster writes with bounded steps, per-cycle budget, cooldown, server-side dry run and optimistic concurrency.",
-            "Cut memory retained between analysis cycles from 662 MB to 2.2 MB at 1,000 workloads; benchmarked production queries against a real Prometheus and corrected the scaling plan accordingly.",
+            "Cut memory retained between analysis cycles from 662 MB to about 3 MB at 1,000 workloads and benchmarked cycles of 10,000; measured production queries against a real Prometheus and corrected the scaling plan accordingly.",
         ]),
         ("Research and graduate applications", [
             f"Evaluated Kubernetes right-sizing on {n:,} simulated conditions and {total:,} services from Google and Alibaba traces, with pre-registered hypotheses and failure rates bounded where usage is censored.",
@@ -244,13 +246,13 @@ def build():
         ["Reserved capacity saved", "Money saved"],
         ["An evaluation method and an empirical study", "A novel algorithm. Conformal right-sizing exists already (arXiv:2607.24773)"],
         ["Compared with VPA's algorithm on identical data", "Better than VPA: it saves more and fails more, by design"],
-        ["Benchmarked at 1,000 workloads", "Runs at 10,000 workloads (extrapolated)"],
+        ["Benchmarked at 10,000 workloads against a stand-in", "Run on a real cluster of that size"],
     ], (0.5, 0.5)))
 
     s += section("8. Open", *bullets([
         "No live deployment, and no measure of latency or user impact.",
         "The traces are old and cover long-lived services only. A recent Kubernetes trace with OOM events would settle the memory question.",
-        "Many failures come from services moving to a new level. Detecting that is the most promising next step.",
+        "Many failures come from services moving to a new level, and usage history gives no warning. Reacting within minutes, for example with in-place resizing, is the next thing to study.",
     ]))
 
     def footer(canvas, doc):

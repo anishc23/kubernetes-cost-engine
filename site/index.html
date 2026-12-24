@@ -83,6 +83,14 @@ footer { margin-top: 48px; color: var(--ink-2); font-size: .875rem; }
 <p>In the simulator the true demand is known, so a failure is a fact rather than a bound. Each row is a kind of workload; the statistic and resource are the ones selected above, at the nearest margin tested.</p>
 <div class="panel"><div class="scroll" id="synthetic"></div></div>
 
+<h2>Following workloads day by day</h2>
+<p>Requests reset every morning from the last four days, for the trace and resource selected above. Detecting level shifts or adapting the margin hardly helps: the failures left over fall on the day a service changes.</p>
+<div class="panel"><div class="scroll" id="drift"></div></div>
+
+<h2>What each safety mechanism contributes</h2>
+<p>The same simulated conditions with a component switched on and off. The gates matter little on average; their effect is concentrated in a few kinds of workload.</p>
+<div class="panel"><div class="scroll" id="ablation"></div></div>
+
 <h2>What held up on production traces</h2>
 <p>Each hypothesis and the rule for rejecting it were written down before the traces were analysed.</p>
 <div class="panel"><div class="scroll" id="hyp"></div></div>

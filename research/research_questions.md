@@ -100,6 +100,35 @@ recommender whose output oscillates is not deployable however accurate each
 individual recommendation is. This is a systems property that accuracy metrics do
 not capture, and it is rarely reported.
 
+## Second phase: production workloads
+
+RQ1 to RQ7 were asked of synthetic workloads. Two questions followed, each with a protocol
+committed before the data was scored:
+
+- **RQ8: Which of these findings hold on production workloads?**
+  [Protocol](external_validation_protocol.md), [results](external_validation.md).
+- **RQ9: Can a recommender follow workloads that change?**
+  [Protocol](drift_protocol.md), [results](drift.md).
+
+### How they were chosen
+
+The wider question is how to allocate resources reliably under uncertain demand, partial
+observability and change. Directions were judged by whether they could yield an answer that
+might turn out wrong, with public data, and that would change what the engine does.
+
+| Direction | Decision | Reason |
+|---|---|---|
+| Reliability-constrained optimisation | **Pursued** | It is the formulation everything else is judged by ([problem statement](problem_statement.md)) |
+| Consequences of censored metrics | **Pursued** | The distinctive problem here, and one that production traces turned out to contain |
+| Allocation under uncertainty | **Pursued** | Conformal margins replace a hand-picked number and can be tested |
+| Adaptation to changing workloads | **Pursued** (RQ9) | The largest cause of failures found in RQ8 |
+| Cost, reliability and performance | In part | Cost against reliability, yes. Performance needs latency, which no trace offers |
+| Cluster-level efficiency | In part | Packing shows how freed capacity becomes machines. Placement is a different research area |
+| Demand forecasting | Declined | The failures left over occur on days that look normal beforehand, so there is little to learn from usage alone |
+| Contention, throttling and OOM behaviour | Declined | Needs a live cluster with controlled interference |
+| Multi-tenant allocation | Declined | Needs priorities and fairness goals that the data does not contain |
+| Scaling the recommender | Engineering | Measured in [performance.md](../docs/performance.md); not a research question at this size |
+
 ## What would falsify the project's central design claim
 
 The engine treats CPU and memory with different policies because their failure

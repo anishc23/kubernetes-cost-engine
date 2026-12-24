@@ -69,6 +69,10 @@ committed beforehand](research/external_validation_protocol.md):
 | High burstiness marks risky workloads | **Refuted**: most failures were services moving to a new level |
 | CPU and memory fail on different workloads | **Refuted**: they coincide 2 to 2.5 times more often than chance |
 
+**What did not help.** Detecting level shifts and adapting margins online, tested [day by
+day](research/drift.md), did no better than a slightly larger margin. The failures left
+over happen on the day a service changes, before its history shows anything.
+
 **And one thing that cannot be known.** 38% of Alibaba's applications touched their
 memory limit. What they needed is not in the data, so their memory failure rate is
 reported as "0.6% to 38.5%".
@@ -236,6 +240,7 @@ study, or [`docs/architecture.md`](docs/architecture.md) for the system.
 **Research** — [Problem statement](research/problem_statement.md) ·
 [External validation](research/external_validation.md) and its
 [protocol](research/external_validation_protocol.md) ·
+[Drift study](research/drift.md) ·
 [Datasets](research/datasets.md) ·
 [Technical report](research/technical_report.md) ·
 [Methodology](research/methodology.md) ·
@@ -249,6 +254,7 @@ study, or [`docs/architecture.md`](docs/architecture.md) for the system.
 **Engineering** — [Architecture](docs/architecture.md) ·
 [Design decisions](docs/design-decisions.md) ·
 [Recommendation algorithm](docs/recommendation-algorithm.md) ·
+[API reference](docs/api.md) ·
 [Performance](docs/performance.md) ·
 [Scalability](docs/scalability.md) ·
 [Security](docs/security.md) ·

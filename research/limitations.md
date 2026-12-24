@@ -84,9 +84,9 @@ both are treated as absence of evidence.
 
 ## Scale
 
-**Tested at 1,000 workloads in a benchmark and at four on a cluster.** The optimizer's
-own path has been run with 1,000 workloads against a stand-in, and its queries measured
-against a real Prometheus holding 100. Figures for 10,000 are extrapolated.
+**Tested at 10,000 workloads in a benchmark and at a handful on a cluster.** The
+optimizer's own path has been run with 10,000 workloads against a stand-in, and its queries
+measured against a real Prometheus holding 100. The two have not been combined.
 [docs/scalability.md](../docs/scalability.md) has the details.
 
 **Snapshots are in memory.** Results do not survive a restart; the first cycle

@@ -138,17 +138,17 @@ function render() {
   $("mlabel").textContent = `${margin.toFixed(2)}×`;
   const trace = data.traces[state.ds];
   const set = trace[state.res];
-  const [saving, lo, hi] = set.curves[state.base][state.m];
+  const [saving, lo, hi, ciLo, ciHi] = set.curves[state.base][state.m];
 
   $("stats").replaceChildren(...[
     [pct(saving), saving < 0 ? "change in reserved capacity: this asks for more than was declared" : `of reserved ${state.res === "cpu" ? "CPU" : "memory"} given back`],
-    [interval(lo, hi), state.res === "cpu" ? "of containers would have lost over 1% of their CPU work" : "of containers would have outgrown their memory"],
+    [interval(lo, hi), state.res === "cpu" ? "of containers would have lost over 1% of their CPU work" : "of containers would have outgrown their memory", `95% interval ${interval(ciLo, ciHi)}`],
     [set.containers.toLocaleString("en"), `independent services in the ${trace.label} trace`],
-  ].map(([big, small]) => {
+  ].map(([big, small, extra]) => {
     const d = document.createElement("div");
     d.className = "stat";
     const b = document.createElement("b"); b.textContent = big;
-    const s = document.createElement("span"); s.textContent = small;
+    const s = document.createElement("span"); s.textContent = extra ? `${small} (${extra})` : small;
     d.append(b, s);
     return d;
   }));
@@ -161,6 +161,13 @@ function render() {
   table("table", [["Statistic"], ["Margin", "num"], ["Saved", "num"], ["Fails", "num"]],
     Object.entries(set.curves).flatMap(([b, pts]) => [0, 3, 5, 10, 20].map((k) => [names[b], `${data.margins[k].toFixed(2)}×`, pct(pts[k][0], 1), interval(pts[k][1], pts[k][2])]))
       .concat(Object.entries(set.references).map(([n, p]) => [n, "", pct(p[0], 1), interval(p[1], p[2])])));
+
+  const labels = { static: "Set once", daily: "Reset daily (shipped rule)", "shift-aware": "Reset daily, with level-shift detection", "adaptive conformal": "Reset daily, margin adapted to a 5% target", VPA: "VPA" };
+  table("drift", [["Policy"], ["Days it was too small", "num"], ["Reserved, of declared", "num"], ["Days the request changed", "num"]],
+    Object.entries(labels).map(([p, l]) => {
+      const r = data.drift.find((e) => e.dataset === state.ds && e.resource === state.res && e.policy === p);
+      return [l, pct(r.fail, 1), pct(r.reserved), pct(r.changes)];
+    }));
 
   const syn = data.synthetic;
   const k = syn.margins.reduce((best, v, i) => (Math.abs(v - margin) < Math.abs(syn.margins[best] - margin) ? i : best), 0);
@@ -188,6 +195,8 @@ fetch("data.json").then((r) => {
   const cases = Object.entries(d.traces).flatMap(([ds, t]) => [["cpu", "CPU"], ["memory", "memory"]].map(([res, l]) => [ds, res, `${t.label}, ${l}`]));
   table("equal", [["Statistic"], ...cases.map((c) => [c[2], "num"])],
     Object.entries(names).map(([b, n]) => [b === "max" ? [n, "yes"] : n, ...cases.map(([ds, res]) => (b === "max" ? [cell(ds, res, b), "num yes"] : cell(ds, res, b)))]));
+  table("ablation", [["Component"], ["State"], ["Median saving", "num"], ["Runs within limits", "num"], ["OOM kills per run", "num"], ["Runs", "num"]],
+    d.ablations.map((a) => [a.component, a.state === "on" ? "On" : "Off", pct(a.saving, 1), pct(a.feasible, 1), a.kills.toFixed(1), a.n.toLocaleString("en")]));
   table("hyp", [["Hypothesis"], ["Trace"], ["Resource"], ["Result"], ["Evidence"]],
     d.hypotheses.map((h) => [`${h.hypothesis}: ${d.titles[h.hypothesis]}`, d.traces[h.dataset].label, h.resource === "cpu" ? "CPU" : h.resource,
       [h.supported ? "✓ Held" : "✕ Refuted", h.supported ? "yes" : "no"], h.evidence]));

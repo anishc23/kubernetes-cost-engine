@@ -52,13 +52,22 @@ assumes the future resembles the backtest. It is off by default: a cluster with
 fewer than 19 workloads cannot support a 5% target, and margins that move by
 themselves should be a deliberate choice.
 
+## No change detector, and no online adaptation
+
+Many failures on production traces came from services that moved to a new level, so
+detecting such moves looked like the obvious next feature. It was [tested](../research/drift.md)
+before being built into the engine. A change-point rule did no better than a slightly
+larger margin, and adapting margins online did no better than recalibrating. The failures
+that remain happen on the day of the change, when history still looks normal. The engine
+stayed as it was.
+
 ## No machine learning
 
 A learned predictor would have to beat a percentile with a calibrated margin, on
 unseen workloads, by enough to justify a model lifecycle inside an infrastructure
-component. Nothing measured here suggests that it would. The
-[trace study](../research/external_validation.md) shows how much room is left
-between the calibrated policy and a perfect forecast.
+component. The [trace study](../research/external_validation.md) does show room between the calibrated
+policy and a perfect forecast. But the failures left over come on days that give no
+warning in the usage data, which is all such a model would see.
 
 ## Apply mode is a separate package
 

@@ -1,0 +1,17 @@
+dataset,hypothesis,resource,supported,evidence
+google-2011,D1,cpu,False,"daily fails on 3.1% of service-days, static on 3.6%"
+google-2011,D2,cpu,False,daily x1.15 fails and reserves no more
+google-2011,D3,cpu,True,fails on 4.9%; without adaptation 5.0%
+google-2011,D4,cpu,False,requests change on 19.0% of service-days
+google-2011,D1,memory,False,"daily fails on 2.5% of service-days, static on 3.1%"
+google-2011,D2,memory,True,no fixed margin matches it
+google-2011,D3,memory,True,fails on 5.0%; without adaptation 5.2%
+google-2011,D4,memory,False,requests change on 11.4% of service-days
+alibaba-2018,D1,cpu,False,"daily fails on 2.9% of service-days, static on 3.3%"
+alibaba-2018,D2,cpu,True,no fixed margin matches it
+alibaba-2018,D3,cpu,False,fails on 6.1%; without adaptation 6.1%
+alibaba-2018,D4,cpu,False,requests change on 26.4% of service-days
+alibaba-2018,D1,memory,True,"daily fails on 0.5% of service-days, static on 1.2%"
+alibaba-2018,D2,memory,True,no fixed margin matches it
+alibaba-2018,D3,memory,False,fails on 8.0%; without adaptation 8.2%
+alibaba-2018,D4,memory,True,requests change on 7.1% of service-days

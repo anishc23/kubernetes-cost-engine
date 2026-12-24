@@ -463,12 +463,10 @@ func (c *Client) Patch(ctx context.Context, w model.Workload, rec model.Workload
 	return nil
 }
 
-// Healthy verifies the cluster connection.
-func (c *Client) Healthy(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	_, err := c.cs.CoreV1().Namespaces().List(ctx, metav1.ListOptions{Limit: 1})
-	if err != nil {
+// Healthy verifies the cluster connection. It asks for the server version, which
+// needs no permission, so that it also works with namespace-scoped RBAC.
+func (c *Client) Healthy(context.Context) error {
+	if _, err := c.cs.Discovery().ServerVersion(); err != nil {
 		return fmt.Errorf("kubernetes health check: %w", err)
 	}
 	return nil

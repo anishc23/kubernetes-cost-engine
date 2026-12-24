@@ -15,6 +15,17 @@ CPU *and* memory, over enough days to fit on some and evaluate on others.
 | Alibaba microservices 2022 | normalised | normalised | no | 13 days | 60 s | Not used: min-max normalisation removes the relation to the request |
 | Azure VM traces 2017/2019 | yes | no | VM size | 30 days | 5 min | Not used: no memory usage |
 
+| | Population | Workload identity | Demand recoverable? | Licence |
+|---|---|---|---|---|
+| Google 2011 | 12,500 machines, 133,000 tasks running at the start | job and task | mostly: usage may exceed the request | CC-BY 4.0 |
+| Alibaba 2018 | 4,000 machines, 71,000 containers | application and container | not where usage touched the limit | research and study |
+| Google 2019 | eight cells | job and task | as 2011 | CC-BY 4.0 |
+| Alibaba microservices | 28,000 services (2022) | service and container | no, absolute size is missing | research and study |
+| Azure VMs | 2.7 million VMs (2019) | VM and deployment | CPU only | CC-BY 4.0 |
+
+No public trace of a production Kubernetes cluster with requests, both resources and
+several days of history was found.
+
 The two that were used complement each other on the property that matters most
 here:
 

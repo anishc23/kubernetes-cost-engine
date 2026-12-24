@@ -222,6 +222,11 @@ func (s *Service) Analyze(ctx context.Context) error {
 	s.recalibrate(backtests)
 
 	s.publishMetrics(snap)
+	if s.metrics != nil {
+		p := engine.Policy()
+		s.metrics.SafetyMargin.WithLabelValues("cpu").Set(p.CPUSafetyFactor)
+		s.metrics.SafetyMargin.WithLabelValues("memory").Set(p.MemorySafetyFactor)
+	}
 	s.log.Info("analysis complete",
 		"workloads", len(recs), "errors", len(errs),
 		"current_monthly_usd", summary.CurrentMonthlyUSD,
@@ -363,6 +368,10 @@ func (s *Service) publishMetrics(snap Snapshot) {
 	s.metrics.LastAnalysisTimestamp.Set(float64(snap.GeneratedAt.Unix()))
 	s.metrics.EstimatedMonthlyCost.Set(snap.Summary.CurrentMonthlyUSD)
 	s.metrics.EstimatedMonthlySavings.Set(snap.Summary.MonthlySavingsUSD)
+	if n := snap.Nodes; n != nil {
+		s.metrics.EstimatedNodes.WithLabelValues("current").Set(float64(n.NodesCurrent))
+		s.metrics.EstimatedNodes.WithLabelValues("recommended").Set(float64(n.NodesRecommended))
+	}
 	for _, r := range snap.Recommendations {
 		for _, c := range r.Containers {
 			s.metrics.RecommendationsGenerated.WithLabelValues("cpu", string(c.CPU.Decision)).Inc()

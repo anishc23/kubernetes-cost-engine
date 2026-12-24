@@ -88,6 +88,26 @@ func TestApplyModeRequiresBothSettings(t *testing.T) {
 	}
 }
 
+func TestNamespaceScopeGrantsNothingClusterWide(t *testing.T) {
+	requireHelm(t)
+	out, err := render(t, "--set", "rbac.scope=namespace", "--set", "kubernetes.namespaces={team-a,team-b}")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if strings.Contains(out, "kind: ClusterRole") {
+		t.Error("a cluster-wide role was created")
+	}
+	if n := strings.Count(out, "kind: RoleBinding"); n != 2 {
+		t.Errorf("%d role bindings, want one per namespace", n)
+	}
+	if strings.Contains(out, "- namespaces") {
+		t.Error("a Role cannot grant access to namespaces, which are cluster-scoped")
+	}
+	if out, err := render(t, "--set", "rbac.scope=namespace"); err == nil || !strings.Contains(out, "kubernetes.namespaces") {
+		t.Errorf("a missing namespace list should be refused with a reason; err=%v", err)
+	}
+}
+
 func TestApplyModeRequiresASingleReplica(t *testing.T) {
 	requireHelm(t)
 	out, err := render(t, "--set", "analysis.apply=true", "--set", "rbac.allowApply=true", "--set", "replicaCount=2")

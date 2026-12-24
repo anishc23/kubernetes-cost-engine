@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/anishc23/k8s-cost-optimizer/internal/model"
@@ -467,4 +469,31 @@ func contains(s, sub string) bool {
 		}
 		return false
 	})()
+}
+
+// The number of API requests per cycle must depend on namespaces, not workloads.
+// docs/performance.md quotes this figure.
+func TestDiscoveryRequestCount(t *testing.T) {
+	count := func(namespaces, perNamespace int) int {
+		var objs []runtime.Object
+		for n := range namespaces {
+			ns := fmt.Sprintf("ns%d", n)
+			objs = append(objs, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})
+			for w := range perNamespace {
+				objs = append(objs, deployment(ns, fmt.Sprintf("w%d", w), 1, "1", "1Gi"))
+			}
+		}
+		cs := fake.NewSimpleClientset(objs...)
+		c := NewClientWithInterface(cs, DefaultOptions(), quiet(), nil)
+		ws, err := c.Discover(context.Background())
+		if err != nil || len(ws) != namespaces*perNamespace {
+			t.Fatalf("%d workloads, %v", len(ws), err)
+		}
+		return len(cs.Actions())
+	}
+	for _, perNamespace := range []int{1, 50} {
+		if got := count(3, perNamespace); got != 1+3*4 {
+			t.Errorf("%d workloads per namespace: %d requests, want 13", perNamespace, got)
+		}
+	}
 }

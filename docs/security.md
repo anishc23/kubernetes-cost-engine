@@ -97,6 +97,13 @@ application data, and a cost-analysis tool with secret access is a
 credential-theft target for no benefit. `replicasets` is read only to resolve the
 Pod → ReplicaSet → Deployment ownership chain.
 
+### Shared clusters
+
+`rbac.scope=namespace` replaces the ClusterRole with a Role in each of
+`kubernetes.namespaces`. The optimizer then has no permission outside them, and nothing
+cluster-wide. Its API still has no notion of users: anyone who can reach it sees every
+namespace it analyses, so run one instance per tenant if tenants must not see each other.
+
 These properties are enforced by tests in `test/helm/chart_test.go`, so a template
 change that granted secret access or the delete verb would fail the build.
 

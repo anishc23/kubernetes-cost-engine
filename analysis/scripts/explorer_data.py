@@ -64,13 +64,37 @@ def trace(ds: str) -> dict:
         curves = {}
         for base in traces.BASES:
             rows = [traces.score(d, d[base] * m) for m in GRID]
-            curves[base] = [[R(r["saving"]), R(r["fail_lo"]), R(r["fail_hi"])] for r in rows]
+            curves[base] = [[R(r[k]) for k in ("saving", "fail_lo", "fail_hi", "wilson_lo", "wilson_hi")] for r in rows]
         refs = {}
         for name, r in (("Shipped default", d["revised"]), ("VPA", d["vpa"]), ("Perfect forecast", d["need"])):
             s = traces.score(d, r)
             refs[name] = [R(s["saving"]), R(s["fail_lo"]), R(s["fail_hi"])]
         out[res] = {"containers": len(d), "curves": curves, "references": refs}
     return out
+
+
+def ablations() -> list[dict]:
+    """Each component switched off, on exactly the conditions both runs share."""
+    keys = ["workload_class", "seed", "cpu_strategy", "memory_strategy", "cpu_safety_factor", "memory_safety_factor", "observation_window_hours"]
+    rows = []
+    for label, on, off in (("All safety gates", "main", "ablation_no_gates"),
+                           ("OOM protection, on workloads already being killed", "oom_recovery", "oom_recovery_no_gate")):
+        a, b = common.load(on), common.load(off)
+        for df in (a, b):
+            for c in keys[:1] + keys[2:4]:
+                df[c] = df[c].astype(str)
+        m = a.merge(b, on=keys, suffixes=("_on", "_off"))
+        for state in ("on", "off"):
+            rows.append({"component": label, "state": state, "n": len(m), "saving": R(m[f"savings_fraction_{state}"].median()),
+                         "feasible": R(m[f"feasible_{state}"].mean()), "kills": R(m[f"oom_kills_{state}"].mean())})
+    return rows
+
+
+def drift() -> list[dict]:
+    d = traces.drift()
+    d = d[~d.policy.str.contains("sweep") & (d.policy != "conformal")]
+    return [{"dataset": r.dataset, "resource": r.resource, "policy": r.policy, "fail": R(r.fail_lo), "reserved": R(r.reserved), "changes": R(r.change_rate)}
+            for r in d.itertuples()]
 
 
 def main():
@@ -81,6 +105,8 @@ def main():
         "synthetic": synthetic(),
         "equal": [{"dataset": r.dataset, "resource": r.resource, "base": r.base, "margin": R(r.margin), "saving": R(r.saving), "fail": R(r.fail_lo)}
                   for r in pd.read_csv(common.TABLES_DIR / "trace_equal_reliability.csv").itertuples()],
+        "ablations": ablations(),
+        "drift": drift(),
         "titles": TITLES,
         "hypotheses": hyp.to_dict("records"),
     }

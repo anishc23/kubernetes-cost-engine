@@ -95,6 +95,12 @@ at the cost of more samples per query.
 If you have configured a percentile strategy and the workload is bursty, set
 `maxCpuBurstiness` so that the engine withholds such reductions.
 
+## Which Kubernetes versions work?
+
+CI runs the end-to-end tests, apply mode included, on 1.34 and 1.37. Only stable APIs are
+used (`apps/v1`, `batch/v1`), so other recent versions are likely to work, but they are not
+tested.
+
 ## Memory recommendations are always BLOCKED
 
 This is the OOM protection gate, and it is usually correct:

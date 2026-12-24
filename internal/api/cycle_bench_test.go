@@ -15,6 +15,8 @@ import (
 
 	"github.com/anishc23/k8s-cost-optimizer/internal/cost"
 	"github.com/anishc23/k8s-cost-optimizer/internal/kube"
+	"github.com/anishc23/k8s-cost-optimizer/internal/metrics"
+	"github.com/anishc23/k8s-cost-optimizer/internal/model"
 	"github.com/anishc23/k8s-cost-optimizer/internal/promapi"
 	"github.com/anishc23/k8s-cost-optimizer/internal/recommender"
 )
@@ -46,7 +48,7 @@ func BenchmarkCycle(b *testing.B) {
 	}))
 	defer srv.Close()
 
-	for _, n := range []int{10, 100, 1000} {
+	for _, n := range []int{10, 100, 1000, 10000} {
 		b.Run(fmt.Sprintf("workloads=%d", n), func(b *testing.B) {
 			objs := []runtimeObject{ns("app")}
 			for i := range n {
@@ -71,8 +73,24 @@ func BenchmarkCycle(b *testing.B) {
 			var m runtime.MemStats
 			runtime.GC()
 			runtime.ReadMemStats(&m)
-			before := m.HeapAlloc
+			before, gcs, pause := m.HeapAlloc, m.NumGC, m.PauseTotalNs
 			queries.Store(0)
+			// The heap is sampled while cycles run: its peak is what a memory limit
+			// has to accommodate.
+			var peak atomic.Uint64
+			stop := make(chan struct{})
+			go func() {
+				var s runtime.MemStats
+				for {
+					select {
+					case <-stop:
+						return
+					case <-time.After(20 * time.Millisecond):
+						runtime.ReadMemStats(&s)
+						peak.Store(max(peak.Load(), s.HeapAlloc))
+					}
+				}
+			}()
 			b.ResetTimer()
 			for range b.N {
 				if err := svc.Analyze(context.Background()); err != nil {
@@ -80,6 +98,11 @@ func BenchmarkCycle(b *testing.B) {
 				}
 			}
 			b.StopTimer()
+			close(stop)
+			runtime.ReadMemStats(&m)
+			b.ReportMetric(float64(int64(peak.Load())-int64(before))/1e6, "peak-MB")
+			b.ReportMetric(float64(m.NumGC-gcs)/float64(b.N), "GCs/op")
+			b.ReportMetric(float64(m.PauseTotalNs-pause)/float64(b.N)/1e6, "GC-pause-ms/op")
 			b.ReportMetric(float64(queries.Load())/float64(b.N), "queries/op")
 			// What stays allocated between cycles, which is most of the time.
 			runtime.GC()
@@ -90,5 +113,44 @@ func BenchmarkCycle(b *testing.B) {
 			}
 			runtime.KeepAlive(svc)
 		})
+	}
+}
+
+// BenchmarkAPI measures request latency against a snapshot of the given size.
+func BenchmarkAPI(b *testing.B) {
+	for _, n := range []int{100, 10000} {
+		eng, err := recommender.NewEngine(recommender.DefaultPolicy())
+		if err != nil {
+			b.Fatal(err)
+		}
+		est, err := cost.NewEstimator(cost.DefaultModel())
+		if err != nil {
+			b.Fatal(err)
+		}
+		svc := NewService(nil, nil, eng, est, Options{}, quiet(), nil)
+		src := newFakeSource(100, 128<<20)
+		cpu, _ := src.CPUUsage(context.Background(), promapi.Query{})
+		mem, _ := src.MemoryUsage(context.Background(), promapi.Query{})
+		var recs []model.WorkloadRecommendation
+		for i := range n {
+			r := eng.Recommend(model.Workload{Namespace: "app", Name: fmt.Sprintf("svc%d", i), Kind: model.KindDeployment, Replicas: 2,
+				Containers: []model.Container{{Name: "app", Declared: model.ResourceRequests{CPURequest: 1000, MemoryRequest: 1 << 30}, CPU: cpu, Memory: mem}},
+				Evidence:   map[string]model.RestartEvidence{"app": {}}})
+			est.Estimate(&r)
+			recs = append(recs, r)
+		}
+		svc.snapshot = Snapshot{Ready: true, GeneratedAt: time.Now(), Recommendations: recs, Summary: cost.Summarize(recs, "m")}
+		h := NewServer(svc, quiet(), metrics.New(), nil, BuildInfo{}).Handler()
+		for _, route := range []string{"summary", "recommendations", fmt.Sprintf("recommendations/app/svc%d", n-1)} {
+			b.Run(fmt.Sprintf("workloads=%d/%s", n, strings.SplitN(route, "/app", 2)[0]+map[bool]string{true: "-one"}[strings.Contains(route, "/app")]), func(b *testing.B) {
+				for b.Loop() {
+					w := httptest.NewRecorder()
+					h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/"+route, nil))
+					if w.Code != http.StatusOK {
+						b.Fatal(w.Code)
+					}
+				}
+			})
+		}
 	}
 }

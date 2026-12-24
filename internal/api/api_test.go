@@ -617,3 +617,21 @@ func containsStr(s, sub string) bool {
 	}
 	return false
 }
+
+// A workload that needs more has negative savings. It must be listed unless the
+// caller asked for a minimum: it is the one most in need of attention.
+func TestIncreasesAreListedByDefault(t *testing.T) {
+	svc := newTestService(t, []runtimeObject{
+		ns("app"), deployment("app", "starved", 1, "50m", "4Gi"), healthyPod("app", "starved"),
+	}, newFakeSource(500, 4.2e9), testPolicy())
+	if err := svc.Analyze(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h := newTestServer(t, svc).Handler()
+	if _, body := do(t, h, "GET", "/api/v1/recommendations"); body["count"] != float64(1) {
+		t.Errorf("count = %v, want the workload that needs more", body["count"])
+	}
+	if _, body := do(t, h, "GET", "/api/v1/recommendations?min_savings_usd=0"); body["count"] != float64(0) {
+		t.Errorf("an explicit minimum of 0 should exclude it, got %v", body["count"])
+	}
+}

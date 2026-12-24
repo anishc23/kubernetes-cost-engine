@@ -1,0 +1,3 @@
+Policies followed day by day. The line is the simplest policy, the maximum of the last
+four days recomputed every day, at margins from 1 (left) to 2. Policies above the line
+are worse than choosing another margin. Log scale; certain failures only.

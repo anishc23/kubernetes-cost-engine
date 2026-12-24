@@ -22,6 +22,9 @@ serviceAccount:
 
 rbac:
   create: true
+  # "cluster" grants read access everywhere. "namespace" creates a Role in each of
+  # kubernetes.namespaces instead, for clusters shared between tenants.
+  scope: cluster
   # Read-only cluster access is the default. Enabling apply mode additionally
   # requires allowApply below, so that granting write permission is a separate,
   # deliberate act from turning mutation on.
@@ -115,7 +118,8 @@ policy:
 # statistic did its request need to be over the last `horizon`? The margin is then
 # set so that at most targetFailureRate of workloads would have outgrown it. The
 # fixed factors stay in force until enough workloads have history (19 for 5%).
-# research/external_validation.md reports how well this worked on real traces.
+# research/external_validation.md reports how well this worked on real traces. Margins
+# move as the cluster does, so recommendations change more often (research/drift.md).
 calibration:
   enabled: false
   targetFailureRate: 0.05

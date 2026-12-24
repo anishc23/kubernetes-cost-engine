@@ -119,8 +119,17 @@ jobs:
         run: go test ./internal/experiment/ -run Shipped -v -count=1
 
   e2e:
-    name: End-to-end on kind
+    name: End-to-end on Kubernetes ${{ matrix.kubernetes }}
     runs-on: ubuntu-latest
+    # The oldest and newest versions that this release of kind provides images for.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kubernetes: '1.34'
+            image: kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d
+          - kubernetes: '1.37'
+            image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -129,6 +138,8 @@ jobs:
           cache: true
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
+          version: v0.33.0
+          node_image: ${{ matrix.image }}
           config: deploy/kind/cluster.yaml
           cluster_name: cost-optimizer
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -167,6 +178,9 @@ jobs:
 
       - name: End-to-end test
         run: go test ./test/e2e/ -tags=e2e -v -count=1 -timeout 15m
+
+      - name: Namespace-scoped permissions
+        run: IMAGE=ghcr.io/anishc23/k8s-cost-optimizer TAG=dev ./scripts/e2e-namespaced.sh
 
       # Last, because it changes the cluster the tests above inspect.
       - name: Apply mode
