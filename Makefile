@@ -104,7 +104,7 @@ verify: fmt vet test lint-chart ## Everything CI runs
 $(VENV)/bin/activate:
 	python3 -m venv $(VENV)
 	$(PIP) install --quiet --upgrade pip
-	$(PIP) install --quiet numpy pandas scipy matplotlib
+	$(PIP) install --quiet -r analysis/requirements.txt
 
 .PHONY: venv
 venv: $(VENV)/bin/activate ## Create the Python analysis environment
@@ -133,6 +133,27 @@ experiment-sizes: ## Show the matrix size of each experiment without running it
 .PHONY: analysis
 analysis: venv ## Regenerate every figure and table
 	$(PYTHON) analysis/scripts/figures.py
+
+.PHONY: traces-fetch
+traces-fetch: ## Download the production traces (27 GB)
+	./scripts/fetch-traces.sh google
+	./scripts/fetch-traces.sh alibaba
+
+.PHONY: traces
+traces: ## Normalise the downloaded traces, evaluate every method, analyse
+	go run ./cmd/trace-ingest -dataset google-2011
+	go run ./cmd/trace-ingest -dataset alibaba-2018
+	go run ./cmd/trace-study
+	$(MAKE) traces-analysis
+
+.PHONY: traces-analysis
+traces-analysis: venv ## Regenerate trace tables, figures and explorer data from committed results
+	$(PYTHON) analysis/scripts/traces.py
+	$(PYTHON) analysis/scripts/explorer_data.py
+
+.PHONY: status
+status: venv ## Regenerate career/project-status.pdf from measured values
+	$(PYTHON) scripts/status_pdf.py
 
 .PHONY: research
 research: experiments analysis ## Full research pipeline: experiments then analysis

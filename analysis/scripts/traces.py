@@ -1,7 +1,7 @@
 """Analysis of the external-validation study on production traces.
 
 Reads experiments/results/traces/ and writes the tables, the verdict on each
-pre-registered hypothesis, and figures 12-16. The design is fixed by
+pre-registered hypothesis, and figures 12-14. The design is fixed by
 research/external_validation_protocol.md; anything beyond it is marked
 exploratory here and in the report.
 
@@ -245,11 +245,104 @@ def verdicts(data, strat, cov, win, rep) -> list[dict]:
     return out
 
 
+# --- figures ----------------------------------------------------------------------
+
+HIGHLIGHT = {"cpu": "p99", "memory": "max"}  # the shipped policy's statistics
+MUTED = "#b9bec4"
+
+
+def fig_tradeoff(plt, data):
+    grid = np.round(np.arange(1.0, 3.001, 0.05), 2)
+    fig, axes = plt.subplots(2, 2, figsize=(9, 7), sharey="row")
+    for i, res in enumerate(("cpu", "memory")):
+        for j, (ds, df) in enumerate(data.items()):
+            ax, d = axes[i, j], pick(df, res)
+            for base in BASES:
+                pts = [score(d, d[base] * m) for m in grid]
+                x, lo, hi = ([100 * p[k] for p in pts] for k in ("saving", "fail_lo", "fail_hi"))
+                chosen = base == HIGHLIGHT[res]
+                ax.plot(x, lo, color=common.COLOR_NEUTRAL if chosen else MUTED, lw=2 if chosen else 1.2, zorder=3 if chosen else 2)
+                if chosen:
+                    ax.fill_between(x, lo, hi, color=common.COLOR_NEUTRAL, alpha=0.15, lw=0)
+                    for m in (1.0, 1.25, 2.0):
+                        p = score(d, d[base] * m)
+                        ax.annotate(f"{base} ×{m:g}", (100 * p["saving"], 100 * p["fail_lo"]), xytext=(-6, 7),
+                                    textcoords="offset points", fontsize=7.5, ha="right", color="#333333")
+                        ax.plot(100 * p["saving"], 100 * p["fail_lo"], "o", ms=5, color=common.COLOR_NEUTRAL, zorder=4)
+            for name, r, mk in (("shipped default", d["default"], "D"), ("VPA", d["vpa"], "s"), ("perfect forecast", d["need"], "*")):
+                p = score(d, r)
+                ax.plot(100 * p["saving"], 100 * p["fail_lo"], mk, ms=9 if mk == "*" else 6, color="black", zorder=5, label=name)
+            ax.set_title(f"{LABEL[ds]}: {'CPU' if res == 'cpu' else 'memory'} (n = {len(d):,})")
+            ax.set_xlabel("request saved, weighted by size (%)")
+            ax.set_ylim(bottom=-2)
+            if j == 0:
+                ax.set_ylabel("containers that needed more (%)")
+    axes[0, 0].legend(loc="upper left")
+    fig.tight_layout()
+    common.save(fig, "fig12_trace_tradeoff", """
+Savings against failures on production traces, for margins from 1x to 3x (right to
+left). Blue: the statistic the shipped policy uses. Grey: the other statistics. The
+shaded band runs from certain failures to certain plus unresolved ones; it is absent
+where usage was not capped. Each service counts once.""")
+
+
+def fig_coverage(plt, cov):
+    sources = ["other services, same period", "same services, earlier period", "other dataset"]
+    colors = ["#0072B2", "#E69F00", "#D55E00"]
+    fig, axes = plt.subplots(1, 4, figsize=(11, 3.4), sharey=True)
+    for ax, ((ds, res), g) in zip(axes, cov.groupby(["dataset", "resource"], sort=False)):
+        for k, (src, color) in enumerate(zip(sources, colors)):
+            q = g[g.calibrated_on == src]
+            x = np.arange(len(q)) + (k - 1) * 0.2
+            ax.vlines(x, 100 * q.wilson_lo, 100 * q.wilson_hi, color=color, lw=1.5)
+            ax.plot(x, 100 * q.fail_lo, "o", ms=5, color=color, label=src)
+        for i, a in enumerate((0.01, 0.05, 0.10)):
+            ax.hlines(100 * a, i - 0.36, i + 0.36, color="black", lw=1.2, label="target" if i == 0 else None)
+        ax.set_xticks(range(3), ["1%", "5%", "10%"])
+        ax.set_xlabel("target failure rate")
+        ax.set_title(f"{LABEL[ds]}: {'CPU' if res == 'cpu' else 'memory'}")
+    axes[0].set_ylabel("containers that needed more (%)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.08))
+    fig.tight_layout()
+    common.save(fig, "fig13_conformal_coverage", """
+Failure rate of conformal margins against their target (black), by what they were
+calibrated on. Points are certain failures; lines are 95% Wilson intervals, extended
+upwards by unresolved cases.""")
+
+
+def fig_windows(plt, win):
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
+    for ax, kind, label in ((axes[0], "window", "history used (days, log scale)"), (axes[1], "horizon", "days since the recommendation (log scale)")):
+        for (ds, res), g in win[win.kind == kind].groupby(["dataset", "resource"], sort=False):
+            g = g.sort_values("hours")
+            color = common.COLOR_NEUTRAL if ds == "google-2011" else common.COLOR_RISK
+            ax.plot(g.hours / 24, 100 * g.fail_lo, "o-" if res == "cpu" else "s--", color=color, lw=1.8, ms=5,
+                    label=f"{LABEL[ds]}, {'CPU' if res == 'cpu' else 'memory'}")
+        ax.set_xscale("log")
+        ticks = sorted(win[win.kind == kind].hours.unique() / 24)
+        ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
+        ax.minorticks_off()
+        ax.set_xlabel(label)
+    axes[0].set_ylabel("failures of the shipped default (%)")
+    axes[0].legend()
+    axes[1].set_title("Google only", fontsize=9)
+    fig.tight_layout()
+    common.save(fig, "fig14_trace_windows", """
+How often the shipped default was too small, by the length of history it was fitted
+on (left, always judged on the same two days) and by how long the recommendation was
+left in place (right).""")
+
+
 def main():
     data = {ds: load(ds) for ds in DATASETS}
     strat, cov, win, peaks, rep = strategies(data), coverage(data), windows(data), hidden_peaks(data), replicas()
     for t, name in ((strat, "strategies"), (cov, "conformal"), (win, "windows"), (peaks, "hidden_peaks"), (rep, "replicas")):
         common.write_table(t.set_index("dataset"), f"trace_{name}")
+    plt = common.setup_matplotlib()
+    fig_tradeoff(plt, data)
+    fig_coverage(plt, cov)
+    fig_windows(plt, win)
     v = verdicts(data, strat, cov, win, rep)
     common.write_table(pd.DataFrame(v).set_index("hypothesis"), "trace_hypotheses")
     if "--quiet" not in sys.argv:
