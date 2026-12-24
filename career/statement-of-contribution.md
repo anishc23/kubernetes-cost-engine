@@ -55,7 +55,13 @@ confirm its design is not measuring the design.
 recoverable and therefore tolerates a lower percentile. The reasoning is sound and
 the default was wrong: it left 34% of demanded CPU work unserved on bursty
 workloads. I derived a replacement from the data and validated it in a separate
-confirmatory run.
+confirmatory run. That replacement was wrong too: on production traces it was too small
+for 5% and 13% of services. The current default was chosen on half of those services and
+tested on the other half.
+
+**The production path.** Usage was summed over replicas and compared with a per-pod
+request, and apply mode was documented but never connected. Both were found by checking
+the code against its documentation ([audit](../docs/audit.md)).
 
 **An ablation that measured nothing.** The OOM-protection ablation returned
 bit-identical results with the gate enabled and disabled. My first hypothesis was a
@@ -93,12 +99,12 @@ numpy, scipy, matplotlib for analysis.
 
 The strongest claim the evidence supports:
 
-> On controlled synthetic workloads with known ground truth, these right-sizing
-> strategies behave in these measurable ways, and the differences between them are
+> On controlled synthetic workloads with known demand, and on long-lived services from
+> two production clusters, these right-sizing strategies behave in these measurable ways, and the differences between them are
 > large enough to matter operationally.
 
-Not supported, and stated as such throughout: production validation, superiority
-over existing tools, a novel algorithm, or generalisation to real workloads.
+Not supported, and stated as such throughout: results from a live production cluster,
+superiority over existing tools, or a novel algorithm.
 
 ## Tooling disclosure
 

@@ -100,8 +100,8 @@ Across 49,800 scored conditions:
   an author-chosen generative model, so a significant difference would describe the
   simulator rather than workloads. Effect sizes with bootstrap intervals answer the
   question that can actually be answered.
-- **The most overfitted parameter is named.** A burstiness threshold in the
-  revised default was tuned on ten synthetic classes and validated on the same ten.
+- **The most overfitted parameter was named, tested and removed.** A burstiness threshold
+  tuned on ten synthetic classes prevented almost no failures on production traces.
 
 ## What is claimed, and what is not
 
@@ -110,15 +110,27 @@ study. The algorithms evaluated are standard statistics; percentile-based
 right-sizing with asymmetric CPU/memory handling is the Vertical Pod Autoscaler's
 design, not this project's.
 
-**Not claimed:** a novel algorithm, superiority over existing tools, production
-validation, or that the findings generalise to real workloads. The last is the
-principal limitation: the honest description is *"these strategies behave this way
-on workloads with these structural properties"*.
+**Not claimed:** a novel algorithm, superiority over existing tools, or results from a
+live production cluster.
+
+## On production workloads
+
+The questions were then repeated on usage histories of 2,558 jobs from a Google cluster
+and 4,146 applications from an Alibaba cluster, with hypotheses and rejection rules
+committed beforehand ([report](../research/external_validation.md)).
+
+- **What transferred:** the reversal of the ranking (for CPU), the maximum not being a
+  bound, and longer history being more reliable.
+- **What did not:** burstiness as a marker of risk, and finding 5 above. In production,
+  CPU and memory failures coincide 2 to 2.5 times more often than chance.
+- **What was new:** at equal reliability, the observed maximum reserves less than any
+  percentile, for both resources on both traces. The choice of statistic matters more
+  than the margin.
+- **What cannot be known:** where usage is capped, demand is unobserved. Failure rates
+  are therefore intervals, and for Alibaba's memory a wide one: 0.6% to 38.5%.
 
 ## Next step
 
-Replaying the same engine against public production traces (Google Borg, Alibaba,
-Azure) would test every external-validity concern at once and could overturn the
-workload-class findings. The engine already consumes a generic time-series type,
-so this is primarily a data-ingestion exercise — and it is the obvious extension
-of the work.
+A live deployment with latency measurement, or a recent Kubernetes trace that links OOM
+kills to containers. Either would replace a definition of failure based on resources
+with one based on what users experienced.

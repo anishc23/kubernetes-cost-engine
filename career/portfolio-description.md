@@ -35,7 +35,9 @@ Ready-to-use descriptions at several lengths. Every number is measured.
 > recommendations against demand the engine never saw. Across 49,800 conditions,
 > adding a reliability constraint *reverses* the ranking of strategies — and my own
 > default policy turned out to leave 34% of demanded CPU work unserved on bursty
-> workloads, so I replaced it with one the data supported.
+> workloads, so I replaced it. Then I tested the replacement on production traces from
+> Google and Alibaba, 6,704 services, and had to replace it again: at equal reliability,
+> sizing from the plain maximum turned out cheaper than from any percentile.
 
 ---
 
@@ -78,7 +80,11 @@ Ready-to-use descriptions at several lengths. Every number is measured.
 >
 > Most usefully, my own shipped default was refuted by my own experiments — p95 for
 > CPU left 34% of demanded work unserved on bursty workloads — so I derived a
-> replacement from the data and validated it separately. One of my ablations also
+> replacement from the data and validated it separately. Then I ran the whole thing on
+> production traces from Google and Alibaba, with my hypotheses written down first, and
+> the replacement was too small for 5% and 13% of real services. What finally worked was
+> simpler than either: at the same failure rate, the observed maximum reserves less than
+> any percentile. One of my ablations also
 > turned out to be measuring nothing at all, and I report that too, because a
 > project whose experiments only ever confirm its design isn't measuring the design.
 >

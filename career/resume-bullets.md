@@ -1,130 +1,82 @@
-# Resume Bullets
+# Resume bullets
 
-Three framings of the same work. **Every number is measured** — from
-`experiments/results/` or from the code — and nothing is rounded up.
+Three framings of the same work. Every number is measured and has a source in the table
+at the end. [project-status.pdf](project-status.pdf) has the same facts with repository
+status; `make status` regenerates it.
 
-Lines of code and condition counts are verifiable from the repository. Savings
-percentages are allocation-based estimates from the experiments, which is stated
-wherever they appear.
-
----
-
-## Research-oriented
-*for research internships, MS applications, systems research groups*
+## Research
+*research internships, MSc applications, systems groups*
 
 > **Kubernetes Cost Optimization Engine** — Go, Python, Kubernetes, Prometheus
 >
-> - Identified that Kubernetes right-sizing recommendations cannot be evaluated
->   from observed usage, because the measurement is censored by the configuration
->   under test; designed a ground-truth methodology using generative workloads and
->   counterfactual replay against a held-out horizon.
-> - Evaluated 7 right-sizing strategies across 10 controlled workload classes, 4
->   safety margins and 4 observation windows — 49,800 scored conditions — finding
->   that an explicit reliability constraint *reverses* the strategy ranking:
->   mean-based policies lead on raw savings (69%) and yield zero savings that meet
->   the constraint.
-> - Demonstrated that no percentile below the maximum is universally safe (p95
->   leaves 34% of demanded CPU work unserved on bursty workloads; p99 leaves 8.5%
->   on spiky ones), and that a safety margin cannot compensate for a statistic
->   that structurally excludes the peak (memory p95 plateaus at 90% survival even
->   at a 2.0× margin).
-> - Refuted the project's own initial policy with its own experiments and replaced
->   it with an evidence-derived configuration achieving 100% reliability
->   feasibility across all classes at 33.7% median savings.
-> - Produced a fully reproducible benchmark with seeded determinism, provenance
->   stamping and a technical report whose every figure regenerates from two
->   commands.
+> - Designed an evaluation of Kubernetes right-sizing that accounts for usage data being
+>   censored by the configuration under test: known demand in simulation (49,800
+>   conditions), failure-rate intervals on production traces.
+> - Tested pre-registered hypotheses on 6,704 services from Google and Alibaba cluster
+>   traces (1.4 billion rows); two of five simulation findings examined did not transfer.
+> - Showed that at an equal 5% failure rate the observed maximum reserves less capacity
+>   than any percentile, for CPU and memory on both traces.
+> - Refuted the project's own default policy, which was 100% reliable in simulation but
+>   too small for 13% of Alibaba services; its replacement failed for 4.1% of held-out
+>   services.
+> - Applied split conformal prediction to calibrate safety margins and measured where its
+>   guarantee breaks: under drift over time and transfer between clusters.
 
-**Shorter (2 lines):**
+**Short:**
 
-> Designed a ground-truth evaluation methodology for Kubernetes resource
-> right-sizing, addressing the censoring of usage data by the configuration under
-> test; ran 49,800 controlled conditions showing that an explicit reliability
-> constraint reverses the ranking of percentile strategies, and that the project's
-> own default policy left 34% of demanded CPU work unserved on bursty workloads.
+> Evaluated Kubernetes right-sizing on 49,800 simulated conditions and 6,704 production
+> services from Google and Alibaba traces with pre-registered hypotheses; showed that at
+> equal reliability the observed maximum is cheaper than any percentile, and replaced the
+> project's own default accordingly.
 
----
-
-## Systems / cloud-oriented
-*for infrastructure, SRE, platform and cloud engineering roles*
+## Systems, cloud, SRE
+*infrastructure, platform and cloud engineering*
 
 > **Kubernetes Cost Optimization Engine** — Go, Kubernetes, Prometheus, Helm
 >
-> - Built a production-shaped Kubernetes resource right-sizing engine in Go
->   (~6,500 lines) integrating client-go and the Prometheus HTTP API, with
->   resource-specific CPU and memory policies reflecting their different failure
->   semantics (throttling versus OOMKill).
-> - Implemented a layered safety model — recommendation-only by default, mutation
->   behind two independent switches, OOM-aware gating, least-privilege RBAC with no
->   secret access and no delete verb — enforced by Helm chart render tests.
-> - Instrumented the system with Prometheus metrics covering discovery,
->   recommendation decisions, safety-gate activations and query health, with a
->   Grafana dashboard surfacing analysis staleness as a first-class alert signal.
-> - Packaged with a Helm chart (non-root, read-only filesystem, dropped
->   capabilities, distroless image) and validated end-to-end on a kind cluster
->   running synthetic load generators through the real cAdvisor → Prometheus →
->   optimizer path.
-> - Tested at five levels — unit, property-based invariants, fake Kubernetes
->   clientset, chart rendering, and end-to-end — with ~3,500 lines of tests; a
->   runtime invariant assertion caught a real design error during experimentation.
+> - Built a Kubernetes right-sizing service in Go with client-go and the Prometheus API:
+>   REST API, CLI, Helm chart, Grafana dashboard, signed multi-arch image with SBOM.
+> - Implemented opt-in cluster writes with bounded step size, per-cycle budget, cooldown,
+>   server-side dry run and optimistic concurrency; verified on a real API server in CI.
+> - Cut memory retained between cycles from 662 MB to 2.2 MB at 1,000 workloads by
+>   finding that snapshots kept raw samples alive.
+> - Benchmarked the production queries against a real Prometheus, which showed that
+>   recording rules give 2x rather than the assumed order of magnitude.
+> - Audited the code against its documentation and fixed seven defects, including one that
+>   sized N-replica workloads at N times their need.
 
-**Shorter (2 lines):**
+**Short:**
 
-> Built a Go-based Kubernetes resource right-sizing engine using client-go and
-> Prometheus, with resource-specific CPU/memory policies, OOM-aware safety gating,
-> least-privilege RBAC and a Helm chart; validated end-to-end on kind and evaluated
-> experimentally across 49,800 controlled conditions.
+> Built a Go service that right-sizes Kubernetes workloads from Prometheus history, with
+> bounded opt-in writes, least-privilege RBAC and signed releases; tested end to end on
+> kind and benchmarked at 1,000 workloads.
 
----
+## Finance and enterprise platforms
+*quantitative infrastructure, large-scale platform roles*
 
-## Finance / enterprise engineering-oriented
-*for quantitative infrastructure, trading infrastructure, large-scale platform roles*
-
-> **Kubernetes Cost Optimization Engine** — Go, Python, distributed systems
+> **Kubernetes Cost Optimization Engine** — Go, Python
 >
-> - Designed and built a resource optimisation system that quantifies the
->   trade-off between infrastructure cost reduction and reliability risk, treating
->   it as a constrained optimisation rather than a single objective — because a
->   weighted score would require an indefensible exchange rate between dollars and
->   outages.
-> - Ran a controlled study of 49,800 conditions with statistically rigorous
->   aggregation (medians with percentile-bootstrap intervals, Wilson intervals for
->   proportions), deliberately avoiding significance testing where the
->   distributional assumptions would not hold and documenting why.
-> - Quantified the cost of reliability precisely: universal safety across all
->   evaluated workload classes costs ~46 percentage points of achievable savings,
->   enabling an explicit rather than implicit risk decision.
-> - Engineered for production operation: versioned REST API, structured logging,
->   graceful shutdown, health/readiness semantics that distinguish process liveness
->   from dependency availability, configuration validation that reports all errors
->   at once, and a documented failure-mode analysis covering 15 scenarios.
-> - Documented a credible scaling design from 10 to 100,000 workloads, identifying
->   Prometheus query volume rather than compute as the binding constraint, and
->   ordering the mitigations by leverage.
+> - Framed capacity reduction as minimising cost under an explicit reliability
+>   constraint, and quantified the trade-off on 6,704 production services.
+> - Built out-of-sample validation into model choice: policies are selected on one half
+>   of the services and reported on the other.
+> - Calibrated safety margins with a distribution-free method and measured how far its
+>   guarantee degrades under drift.
+> - Separated freed capacity from actual savings with a node-packing estimate that reports
+>   zero when no machine is freed.
 
-**Shorter (2 lines):**
+## Sources
 
-> Built a Go system quantifying the cost–reliability trade-off in Kubernetes
-> resource allocation as a constrained optimisation; ran 49,800 controlled
-> experiments with bootstrap-interval analysis, measuring the price of universal
-> reliability at ~46 percentage points of achievable savings.
-
----
-
-## Numbers you can defend
-
-| Claim | Source |
+| Claim | Where |
 |---|---|
-| 49,800 scored conditions | sum of records across `experiments/results/*.csv` |
-| ~6,500 lines implementation, ~3,500 tests | `find . -name '*.go' \| xargs wc -l` |
-| p95 leaves 34% of demanded CPU work unserved on bursty-cpu | `research/results.md`, Finding 2.3 |
-| Memory max × 1.0 survives 47% of conditions | Finding 3.1 |
-| Memory p95 plateaus at 90% survival at 2.0× margin | Finding 3.2 |
-| Universal safety costs ~46 percentage points | Finding 5.1 |
-| Revised default: 100% feasible, 33.7% median savings | `validate_default` experiment |
-| 71% savings on the demo cluster | real kind-cluster run, in the README |
+| 49,800 conditions | `experiments/results/*.csv.gz`, ten configurations |
+| 6,704 services, 1.4 billion rows | `experiments/results/traces/*.provenance.json` |
+| Maximum cheapest at equal reliability | `analysis/tables/trace_equal_reliability.csv` |
+| 13% and 4.1% | `analysis/tables/trace_revision.csv`, `trace_strategies.csv` |
+| Two of five findings did not transfer | README table; H1, H3, H4, H6, H7 in `research/external_validation.md` |
+| 662 MB to 2.2 MB, 2x from recording rules | `docs/performance.md` |
+| Seven defects | `docs/audit.md` |
 
-**Do not claim:** production savings, superiority over VPA/Goldilocks/Kubecost, a
-novel algorithm, or that the findings generalise to real workloads. The study does
-not support any of those, and each is contradicted somewhere in the repository —
-which an interviewer may well read.
+**Do not claim:** savings in money, results from a live production cluster, a novel
+algorithm, that conformal right-sizing is new, or that this is better than VPA. The
+repository contradicts each of these, and an interviewer may read it.

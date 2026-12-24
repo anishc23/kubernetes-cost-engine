@@ -12,21 +12,19 @@ can be trusted.
 ## One paragraph
 
 Kubernetes reserves capacity by declared request rather than usage, so clusters
-carry substantial idle reserved capacity. Tools exist to correct this by
-recommending a high percentile of historical usage. This project addresses a prior
-question — how would you know whether such a recommendation was *good*? — which is
-hard because the usage data available to evaluate a recommendation is censored by
-the configuration being evaluated. It contributes a ground-truth evaluation
-methodology (generative workloads, counterfactual replay against held-out demand),
-a reproducible benchmark of 49,800 scored conditions, and a tested Go
-implementation whose production and research paths share one recommendation
-engine.
+carry substantial idle reservation. Tools correct this by recommending a statistic of
+past usage. This project asks how one would know whether such a recommendation was
+*good*, which is hard because usage is censored by the configuration being judged. It
+evaluates recommendations against generated demand (49,800 synthetic conditions) and
+against production traces (6,704 services from Google and Alibaba clusters), using the
+same Go engine it deploys. Its main result: at equal reliability, sizing from the
+observed maximum is cheaper than from any percentile.
 
 ---
 
 ## What was built
 
-**Production system** (Go 1.27, ~6,500 lines of implementation)
+**Production system** (Go 1.27)
 
 - Recommendation engine with pure statistical strategies and a chain of safety
   gates, separated so that experimental baselines cannot cheat
@@ -39,7 +37,7 @@ engine.
 - Helm chart with least-privilege RBAC and render-time guardrails against
   dangerous configurations
 
-**Research framework** (~2,000 lines)
+**Research framework**
 
 - Generative workload simulator: ten classes with known demand, calibrated to span
   distinct failure regimes
@@ -47,8 +45,12 @@ engine.
   held-out horizon
 - Experiment runner with matrix expansion, seeded determinism and full provenance
 - Python analysis producing every figure and table in the report
+- Ingestion of the Google 2011 and Alibaba 2018 cluster traces (1.4 billion rows), with
+  a protocol of hypotheses committed before the study was run
+- A reimplementation of VPA's algorithm, checked against the upstream module
+- Safety margins calibrated by split conformal prediction
 
-**Testing** (~3,500 lines)
+**Testing**
 
 Unit tests cross-checked against numpy; property tests for invariants; fake
 Kubernetes clientset tests; Helm chart render tests asserting RBAC properties;
@@ -58,7 +60,16 @@ end-to-end validation on a kind cluster with real load generators.
 
 ## What was discovered
 
-Six findings, each measured against ground truth the engine never saw:
+**On production traces** ([report](../research/external_validation.md)):
+
+- At a 5% failure rate the observed maximum reserved less than any percentile, for both
+  resources on both traces.
+- The previous CPU default, 100% feasible in simulation, was too small for 5% and 13% of
+  services. Its replacement, chosen on half of them, was too small for 2.0% and 4.1% of
+  the other half.
+- Findings 1 (for CPU) and 3 below held. Finding 5 did not.
+
+**In simulation,** six findings, each measured against ground truth the engine never saw:
 
 1. **A reliability constraint reverses the ranking of strategies.** Mean and p50
    lead on raw savings (69%) and deliver zero savings that survive the constraint.
@@ -89,7 +100,8 @@ Six findings, each measured against ground truth the engine never saw:
 
 ## Evidence of research discipline
 
-- **The project's own default was refuted by its own experiments.** It shipped with
+- **The project's own default was refuted twice,** the second time on production traces
+  after being 100% feasible in simulation. It first shipped with
   CPU p95 × 1.15; that default left 34% of demanded work unserved on bursty
   workloads. It was replaced with an evidence-derived policy and validated in a
   confirmatory run.
@@ -97,8 +109,8 @@ Six findings, each measured against ground truth the engine never saw:
   ablation initially returned bit-identical results because every catalog workload
   was over-provisioned and so never OOMed — the gate had nothing to act on. The
   design flaw is diagnosed in the results rather than quietly fixed.
-- **The most overfitted parameter is named as such.** The burstiness threshold was
-  tuned on ten synthetic classes and validated on the same ten.
+- **The most overfitted parameter was named as such, then tested.** The burstiness
+  threshold prevented 18% and 3% of the failures it was meant to, and was removed.
 - **No significance tests**, with the reasoning given: the seeds are draws from an
   author-chosen generative model, so significance would describe the simulator
   rather than workloads.
@@ -126,14 +138,14 @@ sensitivity analysis, threats-to-validity analysis, technical writing.
 
 ## Honest limitations
 
-- Findings come from synthetic workloads, not production traces. This bounds every
-  claim and is the first item in the threats-to-validity document.
-- The burstiness threshold was tuned and validated on the same population.
+- The traces are from 2011 and 2018 and cover long-lived services only. Nothing was
+  measured on a live production cluster.
+- Where usage was capped, demand is unknown: 38% of Alibaba's memory outcomes cannot be
+  resolved.
 - The replay model treats the CPU request as a ceiling and memory limit as equal to
   request; both make reported risk an upper bound.
 - Savings are allocation-based estimates, not spend.
-- Tested at tens of workloads; scaling beyond that is a documented design, not an
-  implementation.
+- Benchmarked at 1,000 workloads; larger figures are extrapolated.
 
 ---
 
@@ -143,5 +155,6 @@ sensitivity analysis, threats-to-validity analysis, technical writing.
 make test          # unit, property, fake-cluster and chart tests
 make experiments   # 49,800 conditions, ~2 minutes
 make analysis      # every figure and table
+make traces-analysis  # the production-trace study, from committed results
 make kind-e2e      # end-to-end on a real cluster
 ```
