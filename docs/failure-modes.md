@@ -99,12 +99,21 @@ produce a request that fails as soon as the workload settles.
 
 ### Extremely bursty workload
 
-**Behaviour:** above the burstiness threshold, CPU reductions are withheld with
-`BLOCKED` and a reason quoting the measured ratio.
+**Behaviour:** the default sizes from the observed maximum, so a peak that was seen is
+always covered. If a percentile is configured instead, set `maxCpuBurstiness`:
+reductions above it are withheld with `BLOCKED` and a reason quoting the ratio.
 
-**Why:** a percentile computed over the window does not describe the peaks such a
-workload reaches. Measured: on the spiky class, even p99 left 8.5% of demanded work
-unserved.
+**Why:** a percentile over the window does not describe the peaks such a workload
+reaches. Measured: on the spiky class, even p99 left 8.5% of demanded work unserved.
+
+### A workload moves to a new level
+
+**Behaviour:** none. The recommendation reflects the past and will be too small until
+enough new history has accumulated.
+
+**Why this matters:** on production traces, about 40% of CPU failures needed more than
+anything in the fitted history. No margin of reasonable size covers that. Recompute
+often and keep the change easy to reverse.
 
 ### Usage already exceeds the request
 

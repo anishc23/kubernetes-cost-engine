@@ -37,31 +37,35 @@ and states the cost.
   a selection effect: real workloads may cluster in a region of the space where the
   strategies differ less.
 
-**What would resolve it.** Replaying the same engine against public production
-traces (Google Borg, Alibaba, Azure). This is the first item in
-[future work](discussion.md#future-work), and until it is done, the honest
-description of these findings is *"these strategies behave this way on workloads
-with these structural properties"*, not *"these strategies behave this way"*.
+**How it turned out.** The questions were repeated on traces from Google and Alibaba
+([external_validation.md](external_validation.md)). The central finding held on CPU.
+Two others did not: burstiness as a marker of risk, and CPU and memory failing on
+different workloads. The second was a direct product of how the classes were designed,
+as the last point above feared.
 
-### The burstiness threshold is tuned on this population
+### The production traces have limits of their own
 
-**The threat.** The default policy's instability threshold of 20 was chosen
-because it separates the one failing class (spiky-cpu, 38–43) from the highest
-safe one (bursty-cpu, 13.0) in *this* catalog. That is a gap of one data point on
-each side.
+- **Age and origin.** 2011 and 2018, two companies, no Kubernetes. The agreement
+  between two such different clusters is encouraging, but it is agreement between two.
+- **Selection.** Only services observed for at least 95% of the period with a constant
+  request. Short-lived and frequently resized workloads are absent, and the latter are
+  probably the harder ones.
+- **Censoring.** 38% of Alibaba's memory outcomes cannot be resolved. The reported
+  lower bounds are certain; where in the interval the truth lies is not known.
+- **Resolution.** 5-minute averages for CPU. The hidden-peak analysis shows that
+  judging by peaks instead would change the picture drastically.
+- **A failure is defined on resources.** Whether anyone would have noticed is not in
+  the data.
+- **The revised default was chosen with sight of these traces.** Selection and test used
+  different services but the same clusters and period. A third trace would be a stronger
+  test.
 
-This is the single most overfitted parameter in the project. With a different set
-of classes, the gap could be anywhere or could not exist at all — a real workload
-population might well contain workloads at burstiness 20 that are perfectly safe
-at p99, and others at 10 that are not.
+### The burstiness threshold was tuned on this population
 
-**How it is mitigated.** The value is a configuration field, documented as
-derived-from-this-population, and disabling it is a one-line change. The procedure
-by which it was chosen is stated in [results.md](results.md) so a reader can
-repeat it on their own data rather than inheriting the number.
-
-**What would resolve it.** Deriving the threshold on one workload population and
-validating it on a disjoint one. The current study does neither.
+The previous default withheld CPU reductions above a burstiness of 20, a value chosen
+because it separated one failing class from nine others. This document called it the
+most overfitted parameter in the project. Tested on production traces, it removed 18%
+and 3% of the failures it was meant to prevent. It is no longer part of the default.
 
 ---
 
@@ -197,13 +201,12 @@ ten.
 
 Ranked by expected impact:
 
-1. **Production traces.** Would test every external-validity concern at once and
-   could overturn the workload-class findings entirely.
-2. **A live cluster A/B deployment** with real latency measurement. Would replace
-   the throttling proxy with the outcome that matters and test the replay model
-   directly.
-3. **A disjoint validation population for the burstiness threshold.** Would
-   establish whether that parameter generalises or is an artefact.
+1. **A live deployment** with real latency measurement. Would replace the throttling
+   proxy with the outcome that matters and test the replay model directly.
+2. **A recent trace from a Kubernetes cluster** that links OOM kills to containers.
+   Would resolve the memory interval.
+3. **A third, independent trace** for the revised default, which was selected on part of
+   the two used here.
 4. **Finer sampling resolution.** Would test whether Finding 2.3 strengthens as
    peaks get shorter, as the reasoning predicts.
 5. **Cluster-level cost modelling** with bin packing and autoscaling. Would convert

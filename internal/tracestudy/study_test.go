@@ -2,6 +2,7 @@ package tracestudy
 
 import (
 	"bytes"
+	"encoding/csv"
 	"math"
 	"testing"
 
@@ -110,5 +111,99 @@ func TestReplicaAggregates(t *testing.T) {
 	cs[1].CPURequest = 2000
 	if len(Replicas(set(n, false, cs...))) != 0 {
 		t.Error("containers of different sizes do not share a request")
+	}
+}
+
+func TestScoreBoundaries(t *testing.T) {
+	if s := Score(0, Floor/2); s != 0 {
+		t.Errorf("a need below the floor requires no margin, got %v", s)
+	}
+	if s := Score(0, 0.5); !math.IsInf(s, 1) {
+		t.Errorf("no margin rescues a zero statistic, got %v", s)
+	}
+	if s := Score(0.2, 0.5); s != 2.5 {
+		t.Errorf("score = %v", s)
+	}
+}
+
+// population builds containers whose held-out CPU need exceeds their fitted
+// maximum by a different factor each.
+func population(n int) *trace.Set {
+	steps := 8 * day
+	var cs []*trace.Container
+	for i := range n {
+		c := &trace.Container{ID: string(rune('A' + i)), Group: string(rune('A' + i)), CPURequest: 48000, MemRequest: trace.MachineBytes("alibaba-2018") / 4,
+			CPU: flat(steps, 4800), CPUPeak: flat(steps, 4800), Mem: flat(steps, float32(trace.MachineBytes("alibaba-2018")/16)), MemPeak: flat(steps, float32(trace.MachineBytes("alibaba-2018")/16))}
+		for k := steps - 2*day; k < steps; k++ {
+			c.CPU[k] *= 1 + float32(i)/10
+		}
+		cs = append(cs, c)
+	}
+	s := set(steps, false, cs...)
+	s.Manifest.Dataset = "alibaba-2018"
+	return s
+}
+
+func TestMarginsUseTheRequestedCalibrationSet(t *testing.T) {
+	rows, err := Run(population(20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range Margins(rows) {
+		if m.Resource != model.ResourceCPU || m.Base != "max" || m.Half != -1 || m.Episode != "main" {
+			continue
+		}
+		switch {
+		case m.Alpha == 0.01 && m.Margin != nil:
+			t.Error("20 services cannot support a 1% target")
+		case m.Alpha == 0.10:
+			// ceil(21 x 0.9) = 19th of the factors 1.0 to 2.9, less the 1% of work
+			// that may go unserved.
+			if m.N != 20 || m.Margin == nil || math.Abs(*m.Margin-2.8*0.99) > 1e-3 {
+				t.Errorf("10%% margin: %+v", m)
+			}
+		}
+	}
+}
+
+func TestPackingCountsMachines(t *testing.T) {
+	set := population(8)
+	rows, err := Run(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]PackingResult{}
+	for _, r := range Packing(set, rows) {
+		got[r.Policy] = r
+	}
+	// Eight containers of half a machine's CPU; each needs a tenth of that.
+	if d := got["declared"]; d.Machines != 4 || d.CPU != 1 {
+		t.Errorf("declared: %+v", d)
+	}
+	if r := got["revised default"]; r.Machines != 1 || math.Abs(r.CPU-0.11) > 1e-6 {
+		t.Errorf("revised: %+v", r)
+	}
+}
+
+func TestCSVHasOneFieldPerColumn(t *testing.T) {
+	rows, err := Run(population(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := WriteCSV(&b, rows); err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(&b).ReadAll() // rejects rows of differing length
+	if err != nil || len(records) != len(rows)+1 {
+		t.Errorf("%d records for %d rows: %v", len(records), len(rows), err)
+	}
+}
+
+// The verdicts in research/external_validation.md refer to this policy.
+func TestProtocolPolicyIsFrozen(t *testing.T) {
+	p := ProtocolPolicy()
+	if p.CPUStrategy != "p99" || p.CPUSafetyFactor != 1.25 || p.MaxCPUBurstiness != 20 || p.MemoryStrategy != "max" || p.MemorySafetyFactor != 1.25 {
+		t.Errorf("%+v", p)
 	}
 }

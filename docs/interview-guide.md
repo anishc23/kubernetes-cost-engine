@@ -27,11 +27,15 @@ the fact that applying it changed the answer.
 > only ever sees a censored observation of a training window, and I score its
 > recommendation by replaying it against real demand over a held-out period.
 >
-> The headline result: adding a reliability constraint *reverses* the ranking of
-> strategies. Mean and p50 look best on raw savings at 69%, and deliver zero
-> savings that survive the constraint. And my own shipped default — p95 for CPU —
-> turned out to leave 34% of demanded CPU work unserved on bursty workloads, so I
-> replaced it with something the data actually supported.
+> The result I'd lead with came from testing all that on real workloads. I took
+> usage histories from a Google cluster and an Alibaba cluster, wrote down my
+> hypotheses first, and found that my own CPU default, 100% safe in simulation, was
+> too small for 5% and 13% of real services.
+>
+> What fixed it surprised me. Everyone argues about the safety margin, but the
+> statistic matters more. At the same failure rate, the plain maximum reserves less
+> than any percentile, because a margin on p95 has to be big enough for the spikiest
+> service and then everyone pays it.
 
 ---
 
@@ -150,18 +154,61 @@ bet on the workload population you'll meet.
 
 **So what did you change it to?**
 
-p99 × 1.25, plus an instability gate that withholds CPU reductions above 20×
-burstiness. I derived that from the data: p99 is safe on every class except the
-spiky one, and observed burstiness separates that class cleanly — 38-43 versus a
-maximum of 13 everywhere else. A confirmatory run gave 100% feasibility across
-every class and seed at 34% median savings.
+First to p99 × 1.25, plus a gate that withheld reductions above 20× burstiness. On my
+ten synthetic classes that was 100% feasible. I had also written down that the
+threshold was the most overfitted thing in the project, because I'd tuned and
+validated it on the same ten classes.
 
-**What's wrong with that fix?**
+Then I tested it on production traces, and it was. The gate removed 18% of the
+failures on Google and 3% on Alibaba. Most failures weren't bursty services; they
+were services whose usage moved to a new level.
 
-It's the most overfitted parameter in the project. I chose the threshold on ten
-synthetic classes and validated it on the same ten, with one data point of
-separation on each side. On real workloads the gap might not exist. I say so in
-the threats-to-validity document, and the parameter is configurable.
+Now it's the maximum × 1.10, chosen on half the services and tested on the other
+half: 2.0% and 4.1% failures, from 4.4% and 12.8%, for one to five points of savings.
+
+**How do you know you haven't overfitted again?**
+
+I might have, less. This time selection and test used different services, there are
+thousands rather than ten, and it holds on two traces from different companies and on
+the synthetic benchmark. What I haven't got is a third, independent trace, or a recent
+one: these are from 2011 and 2018.
+
+**Isn't "use the maximum" obvious?**
+
+It's what people call wasteful. The usual comparison is p95 × 1.2 against max × 1.2,
+and there p95 is cheaper, because it's allowed to fail more. Hold the failure rate at
+5% instead and p95 on Google's CPU data needs a 5.1× margin and reserves 51% more
+than was originally declared. The maximum saves 54%.
+
+**What's a conformal margin?**
+
+Ask every workload with history: if I'd sized you from last week, how much bigger
+would this week have needed you to be? Sort the answers. If I can accept 5% failures,
+I use the value that covers 95% of them. That's split conformal prediction, and it
+guarantees the rate on average as long as new workloads look like old ones. No
+distributional assumption, one parameter, and the parameter means something.
+
+Then I tested where the assumption breaks. Across services it holds. Forward in time
+it held on Google and slipped on Alibaba's CPU, 14% against a 10% target. Moved from
+one cluster to the other, it failed 24% of the time. So: calibrate locally,
+recalibrate often. And it isn't my idea; there's a 2026 preprint applying conformal
+prediction to VM right-sizing.
+
+**How does it compare with VPA?**
+
+I reimplemented VPA's target algorithm and checked it against the upstream code on
+300 random histories. VPA's default saves more and fails more: on Google's CPU, 68%
+saved with 15% of services short, against 47.5% and 2.5%. That's not VPA being wrong.
+It aims at the 90th percentile and corrects itself continuously, which a one-shot
+evaluation gives it no credit for.
+
+**Your traces record usage, not demand. Isn't that the problem you started with?**
+
+Yes, so I report intervals. In Google's trace usage could exceed the request, so
+failures are visible. In Alibaba's it stops at the limit, and 38% of services touched
+their memory limit. For those I can't know what they needed, so the memory failure
+rate there is "0.6% to 38.5%". That's an uncomfortable number to publish, and it's the
+honest one.
 
 **Why does memory use `max` when you just argued against fixed rules?**
 
@@ -436,7 +483,7 @@ granted, that apply mode needs two switches. And an end-to-end test on kind with
 real load generator.
 
 I also pin the experimental findings into tests: if someone changes the default
-CPU strategy away from p99, a test fails with a message explaining which finding
+CPU strategy away from the maximum, a test fails with a message explaining which finding
 that contradicts.
 
 **What would you do differently?**

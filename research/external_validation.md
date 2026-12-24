@@ -110,7 +110,7 @@ fall as well, from 37% to 23%.
 
 **Replicas must not be summed (H10).** Summing the usage of three or four replicas
 produced requests 3.5 to 4.8 times the need. The envelope over replicas gave 1.25 to
-1.6 times. Pooling their samples was slightly cheaper for CPU but failed about 1.5
+1.6 times. Pooling their samples was slightly cheaper for CPU but failed 1.4 to 1.7
 times as often.
 
 ### What was refuted
@@ -181,8 +181,8 @@ resemble the old ones.
 ![Coverage of conformal margins](../analysis/figures/fig13_conformal_coverage.png)
 
 - **Across services in the same period, it works.** One pre-registered test failed
-  (Alibaba CPU: 6.4% at a 5% target). Over 500 random splits the average was 4.9% to
-  5.0%, as the theory says, with a standard deviation of 0.7 to 0.9 points. The
+  (Alibaba CPU: 6.4% at a 5% target). Over 500 random splits the average was 4.9%,
+  as the theory says, with a standard deviation of 0.7 to 0.9 points. The
   rejection rule ignored that variation, which was a flaw in the protocol.
 - **Forward in time, mostly.** It stayed within target for Google and for Alibaba's
   memory. For Alibaba's CPU it did not: 13.9% at a 10% target, far beyond sampling

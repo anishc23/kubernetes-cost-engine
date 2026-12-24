@@ -12,11 +12,10 @@ the process; nothing in a usage series justifies changing that automatically.
 Joint request/limit optimisation is a genuinely different problem, requiring a
 model of burst tolerance the engine does not have.
 
-**It does not consider the cluster.** Each workload is right-sized in isolation.
-The engine cannot see that shrinking one pod strands capacity on a node, or that
-twenty small reductions would let the autoscaler remove a node while nineteen
-would not. Cluster-level bin packing is where allocation savings become real
-savings, and it is out of scope.
+**It sizes each workload alone.** The API reports how many whole nodes the changes
+would free if everything were repacked, but recommendations do not take the cluster
+into account: the engine cannot tell which small reductions together would empty a
+node.
 
 **It does not right-size init containers.** Their requests affect scheduling — a
 pod's effective request is the maximum of init and the sum of app requests — but
@@ -85,13 +84,10 @@ both are treated as absence of evidence.
 
 ## Scale
 
-**Tested at tens of workloads, not thousands.** Discovery lists once per namespace
-and queries Prometheus once per container per resource. At ten thousand workloads
-that is a large query burst on every cycle.
-[docs/architecture.md](../docs/architecture.md) sets out what would have to change
-(recording rules, informers, sharding) — as a design, not as an implementation.
-The current code has not been run at that scale and no performance claim is made
-about it.
+**Tested at 1,000 workloads in a benchmark and at four on a cluster.** The optimizer's
+own path has been run with 1,000 workloads against a stand-in, and its queries measured
+against a real Prometheus holding 100. Figures for 10,000 are extrapolated.
+[docs/scalability.md](../docs/scalability.md) has the details.
 
 **Snapshots are in memory.** Results do not survive a restart; the first cycle
 after startup re-derives everything. There is no persistence and no history of
@@ -125,6 +121,6 @@ real, reproducible, and includes results that contradicted the author's initial
 design. What it is not is a system validated in production, and the strongest
 claim the evidence supports is:
 
-> On controlled synthetic workloads with known ground truth, these right-sizing
-> strategies behave in these measurable ways, and the differences between them are
-> large enough to matter operationally.
+> On controlled synthetic workloads with known demand, and on long-lived services from
+> two production clusters, these right-sizing strategies behave in these measurable
+> ways, and the differences between them are large enough to matter operationally.

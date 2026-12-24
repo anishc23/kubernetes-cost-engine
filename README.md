@@ -2,111 +2,78 @@
 
 [![CI](https://github.com/anishc23/kubernetes-cost-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/anishc23/kubernetes-cost-engine/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/anishc23/kubernetes-cost-engine)](https://github.com/anishc23/kubernetes-cost-engine/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
 
-**A resource right-sizing system for Kubernetes, and a ground-truth study of
-whether right-sizing recommendations can be trusted.**
+**Sizes Kubernetes CPU and memory requests from usage history, and tests whether such
+advice can be trusted**, on synthetic workloads with known demand and on production
+traces from Google and Alibaba.
 
-The engine analyses historical CPU and memory usage, generates resource-specific
-recommendations with explicit safety gates, estimates allocation-based
-infrastructure waste, and exposes all of it over a REST API. Alongside it is a
-reproducible experimental framework that evaluates right-sizing strategies
-against *known ground truth* — which turns out to change the answers.
-
-```
- ┌──────────────────────────────┐        ┌──────────────────────────────┐
- │      PRODUCTION SYSTEM       │        │     RESEARCH FRAMEWORK       │
- │                              │        │                              │
- │  Kubernetes ─► discovery     │        │  generative workloads        │
- │  Prometheus ─► usage history │        │  known demand, censored obs. │
- └──────────────┬───────────────┘        └──────────────┬───────────────┘
-                │                                       │
-                └───────────────┬───────────────────────┘
-                                ▼
-                    ┌───────────────────────┐
-                    │  model.Series         │   one boundary, one engine
-                    └───────────┬───────────┘
-                                ▼
-                    Recommendation engine
-              strategies (pure) + safety gates
-                                │
-              ┌─────────────────┼─────────────────┐
-              ▼                 ▼                 ▼
-         cost model      risk classification   counterfactual replay
-              │                 │                 │
-              ▼                 ▼                 ▼
-      REST API · CLI · Grafana        experiments · figures · report
-```
-
-Production mode and research mode run **the same recommendation engine**, through
-the same entry point. Only the data source differs. That is what makes the
-experimental findings statements about the deployed system rather than about a
-research prototype.
+[**Interactive explorer**](https://anishc23.github.io/kubernetes-cost-engine/) ·
+[External validation](research/external_validation.md) ·
+[Technical report](research/technical_report.md) ·
+[Architecture](docs/architecture.md)
 
 ---
 
-## The problem this actually studies
+## The question
 
-Kubernetes reserves capacity by *declared request*, not by usage, so clusters
-carry a lot of idle reserved capacity. Tools exist to fix that — the Vertical Pod
-Autoscaler, Goldilocks, several commercial platforms — by recommending a high
-percentile of historical usage.
+Kubernetes reserves capacity by *declared request*, so clusters carry a lot of idle
+reservation. Tools fix that by recommending a statistic of past usage plus a safety
+margin. This project asks what happens next: **how often would the workload have
+needed more?**
 
-This project started from a prior question:
+Usage data alone cannot answer that. CPU a container was denied is never recorded as
+used, and a container killed at its memory limit never records what it was reaching
+for. The data is censored by the very configuration being judged, most of all when that
+configuration is too tight. So the engine is evaluated twice:
 
-> **How would you know whether a right-sizing recommendation was good?**
+| | Demand | Scale |
+|---|---|---|
+| **Simulation** | generated, so known exactly | 49,800 conditions, 10 workload classes |
+| **Production traces** | known only up to the cap; failure rates reported as intervals | 6,704 services, 1.4 billion usage rows |
 
-That turns out to be hard, because **the usage data available to evaluate a
-recommendation is censored by the configuration being evaluated**. CPU that was
-throttled was never recorded as used. A container killed at its memory limit never
-recorded the working set it was reaching for. The measurement tops out at exactly
-the value you need to estimate — and it does so hardest in the cases where the
-configuration is wrong.
+Both run the same recommendation engine that is deployed.
 
-So the engine here is evaluated differently: synthetic workloads are generated
-from known demand models, the engine sees only a *censored* observation of a
-fitting window, and its recommendation is replayed against **uncensored demand
-over a held-out period it never saw**.
+## What was found
 
----
+**The statistic matters more than the safety margin.** Give every statistic whatever
+margin it needs to fail for 5% of services, and the observed maximum reserves the
+least, for both resources on both traces. Percentiles look economical only while they
+are allowed to fail more often.
 
-## What the experiments found
+![What each statistic saves at the same failure rate](analysis/figures/fig15_equal_reliability.png)
 
-49,800 scored conditions across ten workload classes, seven strategies, four
-safety margins and four observation windows. [Full results](research/results.md).
+*Margins (in brackets) were calibrated on half of the services and judged on the other
+half.*
 
-| Finding | Evidence |
+**The project refuted its own default. Twice.**
+
+| CPU default | Basis | Too small for (Google / Alibaba) |
+|---|---|---|
+| p95 × 1.15 | intuition | refuted in simulation: 34% of demanded work unserved on bursty workloads |
+| p99 × 1.25 + burstiness gate | simulation, 100% feasible there | 4.4% / 12.8% of held-out services |
+| **max × 1.10** | half of the services in both traces | **2.0% / 4.1%** of the other half |
+
+The new default gives up one to five points of savings and still saves 46% and 80% of
+reserved CPU on those services.
+
+**What simulation got right, and wrong**, against [hypotheses and rejection rules
+committed beforehand](research/external_validation_protocol.md):
+
+| Finding from simulation | On production traces |
 |---|---|
-| **A reliability constraint reverses the strategy ranking** | mean and p50 lead on raw savings (69%) and deliver **zero** savings that survive the constraint; p99 delivers the most |
-| **No percentile short of the maximum is universally safe** | p95 leaves **34%** of demanded CPU work unserved on bursty workloads; on spiky workloads **even p99 leaves 8.5%** |
-| **The observed maximum is not an upper bound** | sizing memory to it with no margin survived only **47%** of conditions |
-| **A safety margin cannot repair a statistic that excludes the event** | memory p95 plateaus at **90%** survival even at a **2.0×** margin; max reaches 100% at 1.2× |
-| **CPU and memory fail on *different workloads*** | CPU fails on bursty/spiky; memory fails on bursty-memory, growing, sawtooth, mixed |
-| **A short observation window is worse on every axis at once** | 1h vs 72h: more aggressive, 53% vs 67% feasible, and an order of magnitude more volatile |
+| A reliability constraint reverses the ranking of strategies | Held for CPU |
+| The observed maximum is not an upper bound | Held: 24% of Google's services outgrew it within two days |
+| Longer history is more reliable | Held |
+| High burstiness marks risky workloads | **Refuted**: most failures were services moving to a new level |
+| CPU and memory fail on different workloads | **Refuted**: they coincide 2 to 2.5 times more often than chance |
 
-![Risk by strategy and workload class](analysis/figures/fig08_cpu_vs_memory_strategy.png)
+**And one thing that cannot be known.** 38% of Alibaba's applications touched their
+memory limit. What they needed is not in the data, so their memory failure rate is
+reported as "0.6% to 38.5%".
 
-*If one policy served both resources, these two panels would show the same
-pattern. They do not — which is the evidence behind the engine's
-resource-specific design.*
-
-### The project's own default was refuted
-
-It shipped with **CPU p95 × 1.15**, on the reasoning that CPU degradation is
-recoverable and so tolerates a lower percentile. The reasoning is sound. Measured
-against held-out demand, that default left **34% of demanded CPU work unserved**
-on bursty workloads.
-
-The replacement was derived from the same data — p99 × 1.25, plus an instability
-gate that withholds CPU reductions above 20× burstiness — and confirmed in a
-dedicated run: **100% feasibility across every class and seed at 33.7% median
-savings.**
-
-The cost is stated rather than hidden: p95 × 1.25 saves 58% at 80% feasibility.
-An operator who knows their workloads are not spiky should prefer it. And the
-burstiness threshold is the project's [most overfitted
-parameter](research/threats_to_validity.md) — tuned on ten synthetic classes and
-validated on the same ten.
+Details, intervals and limits: [external_validation.md](research/external_validation.md).
 
 ---
 
@@ -118,20 +85,24 @@ Real output, from a real cluster (kind + Prometheus + synthetic load generators)
 $ koctl recommend --namespace demo
 
 NAMESPACE  WORKLOAD        CONTAINER  CPU NOW  CPU REC  CPU   MEM NOW  MEM REC  MEM   RISK  $/MO SAVED
-demo       bursty-cpu      app        600m     250m     down  384Mi    158Mi    down  LOW     9.16
-demo       growing-memory  app        250m     80m      down  512Mi    439Mi    down  LOW     4.36
-demo       stable-cpu      app        200m     60m      down  384Mi    128Mi    down  LOW     4.09
-demo       idle            app        100m     40m      down  192Mi    75Mi     down  LOW     3.54
+demo       bursty-cpu      app        600m     230m     down  384Mi    158Mi    down  LOW   9.66
+demo       idle            app        100m     20m      down  192Mi    40Mi     down  LOW   4.70
+demo       growing-memory  app        250m     70m      down  512Mi    512Mi    keep  LOW   4.42
+demo       stable-cpu      app        200m     60m      down  384Mi    130Mi    down  LOW   4.09
 
-Allocation-based estimate over 4 workloads (policy 74988bf37df2)
+Allocation-based estimate over 4 workloads (policy a1890b8c77be)
   current:     $34.93/month
-  recommended: $13.77/month
-  savings:     $21.16/month (60.6%)
-  decisions:   8 decrease, 0 increase, 0 no change, 0 blocked, 0 insufficient data
+  recommended: $12.07/month
+  savings:     $22.86/month (65.4%)
+  whole nodes: 1 -> 1 m5.xlarge if these pods were repacked, saving $0.00/month
+  decisions:   7 decrease, 0 increase, 1 no change, 0 blocked, 0 insufficient data
 
 This prices reserved capacity, not cloud invoices. A saving is realised only when
 the freed capacity lets the cluster run fewer nodes. See docs/cost-model.md.
 ```
+
+The requests fell by two thirds and the bill would not have moved: it is one node before
+and one node after. The tool says so.
 
 Every recommendation carries its evidence:
 
@@ -178,15 +149,16 @@ provision it into an existing Grafana with `grafanaDashboard.enabled=true`.
 
 ## Quick start
 
-### Look at the research without installing anything
+### Look at the research
+
+Open the [explorer](https://anishc23.github.io/kubernetes-cost-engine/), or regenerate
+everything:
 
 ```bash
-make experiments   # 49,800 conditions, ~2 minutes
-make analysis      # every figure and table in the report
+make experiments analysis   # synthetic study: 49,800 conditions, about a minute
+make traces-analysis        # trace tables and figures from the committed results
+make traces-fetch traces    # the trace study from the raw data (27 GB download)
 ```
-
-Everything in [research/results.md](research/results.md) regenerates from these
-two commands. No figure or number in the report is transcribed by hand.
 
 ### Run it against a real cluster
 
@@ -197,7 +169,7 @@ make kind-e2e      # kind + Prometheus + demo workloads + optimizer + tests
 Or against your own:
 
 ```bash
-helm install cost-optimizer helm/k8s-cost-optimizer \
+helm install cost-optimizer oci://ghcr.io/anishc23/charts/k8s-cost-optimizer \
   --namespace cost-optimizer --create-namespace \
   --set prometheus.address=http://prometheus.monitoring.svc.cluster.local:9090
 
@@ -216,9 +188,12 @@ The most realistic harm this tool can do is not a security breach. It is applyin
 a memory reduction to a production workload that then gets OOMKilled under load.
 The controls are weighted accordingly:
 
-- **Recommendation-only by default.** Mutation needs both `analysis.apply=true`
-  *and* `rbac.allowApply=true`; setting one without the other fails at Helm render
-  time, so a single typo cannot enable it.
+- **Recommendation-only by default.** Mutation needs `analysis.apply=true`,
+  `rbac.allowApply=true` *and* a label on each workload. Setting only the first fails
+  at Helm render time.
+- **Bounded when enabled.** At most half off a request per step, five workloads per
+  cycle, one change per workload per day, each dry-run first and rejected if the
+  workload was edited in the meantime.
 - **Requests only, never limits.** A memory limit determines when the kernel kills
   the process; no usage series justifies changing that automatically.
 - **`BLOCKED` and `INSUFFICIENT_DATA` are never applied** — those are exactly the
@@ -242,6 +217,10 @@ answer.**
 | [`docs/`](docs/) | Architecture, algorithm, cost model, security, failure modes, troubleshooting |
 | [`internal/recommender/`](internal/recommender/) | Strategies, safety gates, the engine |
 | [`internal/simulator/`](internal/simulator/) | Generative workloads, censoring, counterfactual replay |
+| [`internal/trace/`](internal/trace/), [`internal/tracestudy/`](internal/tracestudy/) | Production trace ingestion and evaluation |
+| [`internal/calibrate/`](internal/calibrate/) | Margins from backtests (split conformal prediction) |
+| [`internal/apply/`](internal/apply/) | Bounded, opt-in writes to the cluster |
+| [`internal/baseline/`](internal/baseline/) | VPA's algorithm, checked against upstream |
 | [`internal/experiment/`](internal/experiment/) | Matrix expansion, provenance, results — **no right-sizing logic** |
 | [`experiments/configs/`](experiments/configs/) | Version-controlled experiment specifications |
 | [`analysis/`](analysis/) | Python analysis; every figure and table |
@@ -254,22 +233,29 @@ study, or [`docs/architecture.md`](docs/architecture.md) for the system.
 
 ## Documentation
 
-**Research** — [Technical report](research/technical_report.md) ·
-[Research questions](research/research_questions.md) ·
+**Research** — [Problem statement](research/problem_statement.md) ·
+[External validation](research/external_validation.md) and its
+[protocol](research/external_validation_protocol.md) ·
+[Datasets](research/datasets.md) ·
+[Technical report](research/technical_report.md) ·
 [Methodology](research/methodology.md) ·
-[Experimental setup](research/experiments.md) ·
+[Experiments](research/experiments.md) ·
 [Results](research/results.md) ·
-[Discussion](research/discussion.md) ·
-[Limitations](research/limitations.md) ·
 [Threats to validity](research/threats_to_validity.md) ·
-[Related work](research/related_work.md)
+[Limitations](research/limitations.md) ·
+[Related work](research/related_work.md) ·
+[Reproducibility](research/reproducibility.md)
 
 **Engineering** — [Architecture](docs/architecture.md) ·
+[Design decisions](docs/design-decisions.md) ·
 [Recommendation algorithm](docs/recommendation-algorithm.md) ·
-[Cost model](docs/cost-model.md) ·
+[Performance](docs/performance.md) ·
+[Scalability](docs/scalability.md) ·
 [Security](docs/security.md) ·
+[Cost model](docs/cost-model.md) ·
 [Failure modes](docs/failure-modes.md) ·
-[Troubleshooting](docs/troubleshooting.md)
+[Troubleshooting](docs/troubleshooting.md) ·
+[Audit](docs/audit.md)
 
 ---
 
@@ -278,28 +264,28 @@ study, or [`docs/architecture.md`](docs/architecture.md) for the system.
 Stated plainly, because a tool that overstates itself is worse than one that
 reports a narrower but honest result:
 
-- **Not a novel algorithm.** Every strategy evaluated is a standard statistic.
-  Percentile-based right-sizing with asymmetric CPU/memory handling is the
-  Vertical Pod Autoscaler's design.
-- **Not better than Kubecost or OpenCost.** They solve cost *allocation* — given a
-  real bill, who spent it — which is a harder problem requiring billing
-  integration. A team wanting to know what their cluster costs should use those.
-- **Not production-validated.** The findings come from synthetic workloads. The
-  end-to-end test validates the collection path, not the findings.
-- **Not a cloud bill.** Savings are allocation-based estimates and an **upper
-  bound**: a reduction saves money only when freed capacity lets the cluster run
-  fewer nodes.
+- **Not a novel algorithm.** Percentile targets with separate CPU and memory handling
+  are the Vertical Pod Autoscaler's design, and conformal prediction has been applied to
+  VM right-sizing before. See [related work](research/related_work.md).
+- **Not better than VPA.** VPA's default saves more and fails more; it aims at a
+  different point and corrects itself continuously, which this evaluation does not
+  credit.
+- **Not validated in production.** The traces are real but historical (2011 and 2018).
+  Nothing here was measured on a live production cluster, and neither trace says
+  whether anyone noticed a failure.
+- **Not a cloud bill.** Savings are reserved capacity, with a separate estimate of how
+  many whole nodes that would free.
 
-The claim being made is about a **methodology and an empirical study** — a much
-smaller claim than a novel algorithm, and the one the work supports.
+The claim is about an evaluation: how to judge such recommendations, and what happens
+when you do.
 
 ---
 
 ## Status and license
 
-Research prototype with a production-shaped implementation: tested at every level
-(unit, property, fake-cluster, chart-render, end-to-end on kind), instrumented,
-and deployable. Not validated in production.
+Research project with a deployable implementation: unit, property, fuzz, fake-cluster,
+chart and end-to-end tests, the last on a real kind cluster including apply mode.
+Releases are scanned, signed and carry an SBOM. Not validated in production.
 
 Licensed under the [Apache License 2.0](LICENSE). Contributions welcome — see
 [CONTRIBUTING.md](CONTRIBUTING.md); the most valuable kind is evidence that

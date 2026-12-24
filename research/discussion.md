@@ -36,8 +36,10 @@ workload population it will meet.
 
 The practical implication is not "use p99 everywhere" but "a right-sizing system
 should measure the property that determines whether its policy is safe, and decline
-when it is not". That is what the revised default does, using burstiness as the
-observable proxy.
+when it is not". The first revision of the default tried this with burstiness as the
+observable proxy. On production traces the proxy did not work
+([external validation](external_validation.md)), and the current default avoids the
+question by starting from the maximum.
 
 ### The maximum is an estimate, not a bound
 
@@ -106,6 +108,9 @@ catastrophic action at no cost is a good trade — but it is a different claim f
 
 ## What this changed about the system
 
+*This section describes the first revision. The second, made after testing on
+production traces, is in [external_validation.md](external_validation.md).*
+
 The clearest evidence that the experiments were capable of producing unwelcome
 results is that they did. The project shipped with CPU p95 x1.15 on the reasoning
 that CPU degradation is recoverable and therefore tolerates a lower percentile. The
@@ -155,15 +160,13 @@ workloads are not spiky is right to prefer it.
 
 Ordered by expected value, which is roughly the inverse of how easy each is.
 
-1. **Replay against production traces** (Google Borg, Alibaba, Azure). Directly
-   addresses the study's principal threat and could overturn the workload-class
-   findings. The engine already consumes `model.Series`, so this is primarily a
-   data-ingestion exercise.
+1. **Replay against production traces.** Done; see
+   [external_validation.md](external_validation.md). It overturned two of the findings
+   above, as this item warned it could.
 2. **A live A/B deployment with latency measurement.** Would replace the throttling
    proxy with the outcome that matters, and test the replay model against reality.
-3. **Cluster-level cost modelling** with bin packing and autoscaler simulation.
-   Converts allocation savings into spend estimates, which is the difference between
-   an upper bound and a forecast.
+3. **Cluster-level cost modelling.** A node-packing estimate now exists; simulating
+   the autoscaler does not.
 4. **Adaptive policy selection.** The per-class results show the best policy varies
    sharply by workload. A policy that selects its percentile from measured
    burstiness is the obvious extension — and must be evaluated against the static

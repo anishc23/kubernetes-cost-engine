@@ -33,11 +33,18 @@ without a margin survived only 47% of conditions. Fourth, a safety margin cannot
 repair a statistic that structurally excludes the event it must cover — p95 memory
 plateaus at 90% survival even at a 2.0x margin.
 
-These results refuted the project's own shipped default, which was replaced with an
-evidence-derived policy and validated in a confirmatory run. We contribute the
-evaluation methodology, a reproducible benchmark, and a tested Go implementation;
-we do not contribute a novel algorithm, and the findings are bounded by the use of
-synthetic workloads.
+These results refuted the project's own shipped default. Its replacement was then
+tested, under a protocol fixed in advance, on usage histories of 2,558 jobs from a
+Google cluster and 4,146 applications from an Alibaba cluster. The constraint again
+reversed the ranking, but two synthetic findings did not carry over, and the new
+default, feasible on every synthetic workload, was too small for 5% and 13% of
+production services. At an equal failure rate the observed maximum reserved less than
+any percentile, for both resources on both traces. A default based on it, chosen on
+half of the services, was too small for 2.0% and 4.1% of the other half.
+
+We contribute the evaluation methodology, a reproducible benchmark, a study of which
+synthetic findings transfer, and a tested Go implementation. We do not contribute a
+novel algorithm.
 
 ---
 
@@ -326,23 +333,54 @@ left 34% of demanded work unserved on bursty workloads. The replacement was deri
 from the data — p99 at 1.25x is safe everywhere except the spiky class, and observed
 burstiness separates that class cleanly (38–43 against a maximum of 13.0 elsewhere)
 — and confirmed in a dedicated run: 100% feasibility on every class and seed at
-33.7% median savings, against p95's 58% savings at 80% feasibility. The cost of the
-safety is stated rather than hidden, and the burstiness threshold is flagged as the
-project's most overfitted parameter.
+33.7% median savings, against p95's 58% savings at 80% feasibility. The burstiness
+threshold was flagged as the project's most overfitted parameter. Section 9 shows that
+it was.
 
 ---
 
-## 9. Threats to validity
+## 9. External validation
+
+Full treatment in [external_validation.md](external_validation.md); the
+[protocol](external_validation_protocol.md) was committed before the study was run.
+
+The same engine was run on four days of history per service and judged on the next two.
+Where usage was capped by a limit, demand is unknown, and failure rates are reported as
+intervals.
+
+| | Google 2011 | Alibaba 2018 |
+|---|---|---|
+| Services | 2,558 | 4,146 |
+| Previous CPU default: fails | 5.2% | 13.1% |
+| Revised CPU default, held-out half: fails | **2.0%** | **4.1%** |
+| Memory default: fails | 2.1% | 0.6% to 38.5% |
+| VPA, CPU: fails | 15.0% | 32.3% |
+
+**What transferred:** the reversal of the ranking on CPU; that the maximum is not a
+bound; that longer history is more reliable.
+
+**What did not:** burstiness as a marker of risk (the gate prevented 18% and 3% of
+failures, because many services moved to a level not seen before); CPU and memory
+failing on different workloads (in production they coincide 2.0 to 2.5 times more often
+than chance).
+
+**What was new:** compared at equal reliability rather than equal margin, percentiles
+are the expensive choice. A margin on a percentile must cover the most uneven service
+and is paid by all of them; the maximum already carries each service's own peak.
+
+---
+
+## 10. Threats to validity
 
 Treated in full in [threats_to_validity.md](threats_to_validity.md). The principal
 threats:
 
-- **Synthetic workloads are not production workloads.** This bounds every finding.
-  The classes were designed to be structurally distinct so the comparison would be
-  informative, which is good experimental design and also a selection effect.
-- **The burstiness threshold was tuned on the same population it was validated
-  against** — one data point of separation on each side. The most overfitted
-  parameter in the project.
+- **The traces are old and few.** 2011 and 2018, two companies, long-lived services
+  only, neither a Kubernetes cluster.
+- **Usage is not demand.** On the trace where it is capped, 38% of the memory
+  outcomes cannot be resolved.
+- **Synthetic workloads are not production workloads.** Section 9 measures how much
+  that mattered: two of the synthetic findings did not transfer.
 - **Replay is a model of Kubernetes, not Kubernetes.** CPU-as-ceiling and
   limit=request both make reported risk an upper bound, in a known direction of
   known sign but unknown magnitude.
@@ -353,22 +391,19 @@ threats:
 
 ---
 
-## 10. Related work
+## 11. Related work
 
-The algorithms here are not new. Percentile-based right-sizing with asymmetric
-CPU/memory handling is the Vertical Pod Autoscaler's design; Goldilocks surfaces
-it; Kubecost and OpenCost solve the adjacent and substantially harder problem of
-allocating real cloud spend. **No claim of superiority over any of them is made.**
-
-What appears not to exist in this specific form is a ground-truth evaluation of
-these strategies with observation censoring modelled explicitly and reliability
-scored rather than assumed. That is a claim about a *methodology and a study*, which
-is a much smaller claim than a novel algorithm — and it is the claim the work
-supports. See [related_work.md](related_work.md).
+Autopilot (Rzadca et al., EuroSys 2020) is the closest published system: vertical
+scaling at Google, evaluated in deployment. Percentile targets with separate CPU and
+memory handling are the Vertical Pod Autoscaler's design. Conformal prediction has
+been applied to VM right-sizing in a 2026 preprint. The contribution here is an
+evaluation: one that models censoring, separates the statistic from the margin, and
+reports which synthetic findings survive on production workloads. References and
+details are in [related_work.md](related_work.md).
 
 ---
 
-## 11. Conclusion
+## 12. Conclusion
 
 The question this study set out to answer was not how to right-size Kubernetes
 workloads, but how to tell whether a right-sizing recommendation was any good. That
@@ -382,19 +417,18 @@ strategy cannot see. The observed maximum is not a bound, and a safety margin
 cannot rescue a statistic that excludes the event it must cover.
 
 Most usefully for the credibility of the rest: these experiments refuted the
-project's own default policy, and an ablation was found to be measuring nothing at
-all. Both are reported. A study whose experiments can only confirm its design is not
+project's own default policy twice, once in simulation and once on production traces,
+and an ablation was found to be measuring nothing at all. All are reported. A study whose experiments can only confirm its design is not
 measuring the design.
 
 ---
 
-## 12. Future work
+## 13. Future work
 
-Ordered by expected value: replay against production traces; a live A/B deployment
-with latency measurement; cluster-level cost modelling with bin packing; adaptive
-policy selection evaluated against the static baselines established here; joint
-request/limit optimisation; uncertainty-aware recommendations; carbon-aware
-multi-objective optimisation.
+Ordered by expected value: a live deployment with latency measurement; a recent
+Kubernetes trace with OOM events linked to containers; detecting when a service has
+moved to a new level, which caused many of the failures observed; margins that adapt
+online under drift; joint request and limit optimisation.
 
 Deliberately excluded: a deep-learning recommender. Nothing in these results
 suggests the bottleneck is model capacity. The failures observed come from
@@ -428,4 +462,7 @@ hand.
 | [discussion.md](discussion.md) | Interpretation and implications |
 | [limitations.md](limitations.md) | What the system does not do |
 | [threats_to_validity.md](threats_to_validity.md) | What could make the findings wrong |
+| [external_validation.md](external_validation.md) | The study on Google and Alibaba traces |
+| [datasets.md](datasets.md) | Trace selection and limitations |
+| [reproducibility.md](reproducibility.md) | How to regenerate everything |
 | [related_work.md](related_work.md) | What exists and what is different |

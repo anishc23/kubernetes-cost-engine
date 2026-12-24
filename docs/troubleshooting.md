@@ -92,8 +92,8 @@ smoothed away. The CPU query uses `rate()` over a 4×step window, so bursts
 shorter than that are attenuated. Lower `prometheus.step` to see finer structure —
 at the cost of more samples per query.
 
-If the workload is bursty, the burstiness figure will show it. Above the
-`maxCpuBurstiness` threshold the engine withholds the reduction on its own.
+If you have configured a percentile strategy and the workload is bursty, set
+`maxCpuBurstiness` so that the engine withholds such reductions.
 
 ## Memory recommendations are always BLOCKED
 

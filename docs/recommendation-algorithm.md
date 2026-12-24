@@ -104,55 +104,31 @@ gate's effect is measurable rather than invisible.
 ## The shipped defaults, and why they changed
 
 ```yaml
-cpu:    p99 × 1.25, with reductions withheld above 20x burstiness
+cpu:    max × 1.10
 memory: max × 1.25
 ```
 
-**These are experimental results, not preferences.**
+**These are experimental results, not preferences.** The CPU half has been replaced
+twice, each time because the project's own measurements refuted it:
 
-The project originally shipped `p95 × 1.15` for CPU, on the reasoning that CPU
-degradation is recoverable and therefore tolerates a lower percentile. The
-reasoning is sound. Measured against held-out demand, the default left **34% of
-demanded CPU work unserved** on bursty workloads.
+| CPU default | Basis | What refuted it |
+|---|---|---|
+| p95 × 1.15 | intuition: CPU degradation is recoverable | left 34% of demanded work unserved on bursty synthetic workloads |
+| p99 × 1.25, no reductions above 20× burstiness | the synthetic experiments, where it was 100% feasible | too small for 5% of services in Google's trace and 13% in Alibaba's |
+| **max × 1.10** | half the services of both traces | too small for 2.0% and 4.1% of the other half |
 
-The replacement was derived from the same data:
+The [external validation](../research/external_validation.md) explains why the
+maximum wins: when every statistic is given the margin it needs to fail equally
+rarely, the maximum reserves the least. A percentile's margin has to be large enough
+for the workload with the most uneven usage and is then paid by all of them.
 
-- p99 at 1.25× is safe on every evaluated class except the spiky one, whose peaks
-  are rarer than 1% of samples and therefore sit above p99 by construction.
-- Observed burstiness separates that class cleanly: it measures 38–43, while every
-  other class — including the bursty one at 13.0 — measures below 14.
-- An instability threshold of 20 therefore withholds the reduction exactly where
-  p99 fails.
+If you prefer more savings and can tolerate more failures, choose a percentile and
+set `maxCpuBurstiness`. The [explorer](https://anishc23.github.io/kubernetes-cost-engine/)
+shows the trade for each.
 
-Confirmed in a dedicated run: 100% feasibility across every class and seed, at
-33.7% median savings.
-
-**The cost is real and is not hidden.** `p95 × 1.25` saves 58% against this
-configuration's 34%, and is feasible on 80% of conditions rather than 100%. An
-operator who knows their workloads are not spiky should prefer it. The default is
-conservative because the engine cannot know that on their behalf.
-
-**The burstiness threshold is the project's most overfitted parameter** — selected
-on ten synthetic classes and validated on the same ten. See
-[research/threats_to_validity.md](../research/threats_to_validity.md).
-
-## Why memory uses `max` and CPU does not
-
-Two findings, both counter-intuitive:
-
-**The observed maximum is not an upper bound.** Sizing memory to the maximum seen
-in the fitting window, with no margin, survived only **47%** of conditions. The
-maximum of a finite sample estimates a distribution's upper tail; it does not
-bound it. Hence the 1.25× margin.
-
-**A margin cannot repair a statistic that excludes the event.** Memory `p95`
-plateaus at 90% survival and stays there even at a 2.0× margin, while `max`
-reaches 100% at 1.2×. On the bursty-memory class, p95 of the working set is
-roughly 27% of its peak — doubling it still lands below the peak.
-
-For CPU the same logic does not apply, because being below the peak means
-throttling rather than death, and paying for the peak of a bursty workload means
-reserving cores that sit idle 97% of the time.
+Memory has a larger margin than CPU because the consequence is a kill rather than a
+delay. The observed maximum is an estimate of the next period's peak, not a bound on
+it: with no margin, 24% of Google's services outgrew it within two days.
 
 ## Worked example
 
@@ -165,11 +141,10 @@ Declared:         cpu 2000m, memory 2Gi
 Evidence:         0 restarts, 0 OOMKills
 
 CPU:
-  strategy p99 × 1.25  →  410 × 1.25 = 512.5m
-  burstiness 6.9 < 20  →  instability gate does not fire
+  strategy max × 1.10  →  1250 × 1.10 = 1375m
   p99 410m < 2000m     →  usage-exceeds gate does not fire
-  round up to 10m      →  520m
-  change 74% ≥ 10%     →  DECREASE 2000m → 520m, risk LOW
+  round up to 10m      →  1380m
+  change 31% ≥ 10%     →  DECREASE 2000m → 1380m, risk LOW
 
 Memory:
   strategy max × 1.25  →  780 × 1.25 = 975Mi
@@ -178,7 +153,7 @@ Memory:
   change 52% ≥ 10%     →  DECREASE 2Gi → 975Mi, risk LOW
                           (975Mi is 1.25× the observed max: headroom ≥ 1.15 → LOW)
 
-Estimated saving: $46.08/month at 3 replicas, m5.xlarge-derived rates
+Estimated saving: $53.89/month at 3 replicas, m5.xlarge-derived rates
 ```
 
 Now change one fact — the container was OOMKilled twice yesterday:
@@ -191,7 +166,7 @@ Memory:
            series is censored and understates true demand"
 
 CPU is unaffected: an OOM is not evidence about CPU.
-Estimated saving: $33.70/month — from CPU alone.
+Estimated saving: $45.62/month — from CPU alone.
 ```
 
 That asymmetry, in one worked example, is the whole argument.

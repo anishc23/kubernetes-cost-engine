@@ -27,7 +27,7 @@ do not.
 
 Several defaults are experimental results, not preferences, and tests assert them
 with messages naming the finding they encode. If you change the default CPU
-strategy away from p99, a test fails and tells you which result you are
+strategy away from the maximum, a test fails and tells you which result you are
 contradicting.
 
 **That is intentional.** Changing such a default requires new evidence: an

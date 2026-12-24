@@ -8,6 +8,12 @@ Nothing here is transcribed by hand. To regenerate:
 make experiments && make analysis
 ```
 
+> **Since tested on production traces.** [external_validation.md](external_validation.md)
+> repeats these questions on usage from Google and Alibaba clusters. Findings 2.1
+> (for CPU) and 3.1 held, and longer history was again more reliable. Finding 3.2 held
+> only partly and 4.1 not at all, and the default derived at the end of this document has been replaced. The text below is
+> the original study, unchanged.
+
 **Scope of the claims.** These results come from synthetic workloads with known
 ground truth, not from production traces. They are statements about how these
 right-sizing strategies behave on workloads with these structural properties. What

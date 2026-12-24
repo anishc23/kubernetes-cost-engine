@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['career/**']
   pull_request:
   schedule:
     - cron: '17 5 * * 1' # weekly, for vulnerabilities published since the last push
