@@ -260,8 +260,8 @@ Preparation: [interview-guide.md](docs/interview-guide.md).
 - **Description** (set): "Right-sizes Kubernetes CPU and memory requests, and tests whether such
   advice can be trusted: 49,800 simulated conditions and 6,704 production services from Google and
   Alibaba traces."
-- **Topics** (set): 15, among them `kubernetes`, `rightsizing`, `prometheus`, `systems-research`
-  and `reproducible-research`. Recommended change: remove `distributed-systems`, which promises
+- **Topics** (set): 14, among them `kubernetes`, `rightsizing`, `prometheus`, `systems-research`
+  and `reproducible-research`. `distributed-systems` was removed because it promised
   more than the project contains (see C).
 - **README:** question, findings, architecture, demo, quick start, limits. The first screen
   states the problem and links the explorer.
