@@ -57,6 +57,10 @@ func run() error {
 		if err := writeJSON(base+".margins.json", tracestudy.Margins(rows)); err != nil {
 			return err
 		}
+		drift := tracestudy.Drift(set)
+		if err := writeGz(base+".drift.csv.gz", func(w io.Writer) error { return tracestudy.WriteDriftCSV(w, drift) }); err != nil {
+			return err
+		}
 		if err := writeJSON(base+".packing.json", tracestudy.Packing(set, rows)); err != nil {
 			return err
 		}
