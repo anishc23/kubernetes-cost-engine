@@ -15,12 +15,11 @@ import (
 	"strings"
 	"time"
 
-	appsv1 "k8s.io/api/apps/v1"
-	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -463,8 +462,9 @@ func (c *Client) Patch(ctx context.Context, w model.Workload, rec model.Workload
 
 // Healthy verifies the cluster connection. It asks for the server version, which
 // needs no permission, so that it also works with namespace-scoped RBAC.
-func (c *Client) Healthy(context.Context) error {
-	if _, err := c.cs.Discovery().ServerVersion(); err != nil {
+func (c *Client) Healthy(ctx context.Context) error {
+	version := discovery.ToServerVersionInterfaceWithContext(c.cs.Discovery())
+	if _, err := version.ServerVersionWithContext(ctx); err != nil {
 		return fmt.Errorf("kubernetes health check: %w", err)
 	}
 	return nil
@@ -473,10 +473,4 @@ func (c *Client) Healthy(context.Context) error {
 var (
 	_ Discoverer    = (*Client)(nil)
 	_ apply.Patcher = (*Client)(nil)
-)
-
-// Unused import guard for batchv1/appsv1 referenced only through the clientset.
-var (
-	_ = appsv1.Deployment{}
-	_ = batchv1.CronJob{}
 )

@@ -1,5 +1,13 @@
 # Reproducibility
 
+```bash
+make reproduce
+```
+
+re-runs every synthetic experiment, recomputes every trace and live table from the committed
+per-service results, compares both with what is published, and checks the headline figures in
+the documents against the data. It takes about a minute and also runs in CI.
+
 ## Synthetic study
 
 ```bash
@@ -8,8 +16,9 @@ make analysis      # figures 1-11 and their tables
 ```
 
 Results are deterministic: traces are generated from seeds, and parallelism does not
-affect them. Re-running every configuration on 24 December 2026 gave files
-identical, byte for byte, to the committed ones. Each run writes a provenance file
+affect them. On arm64, where they were produced, re-running gives identical files. On x86 the
+numbers differ from the 14th significant digit on, because the two round multiply-adds
+differently; every decision and count is the same. The comparison allows for 1 part in 10^9. Each run writes a provenance file
 with the configuration hash, code version and parameters.
 
 ## External validation
@@ -47,4 +56,9 @@ the study was run. `git log --follow` on either shows it.
 
 ## Environment
 
-Go 1.27.5; Python 3.14 with the versions pinned in `analysis/requirements.txt`.
+Go 1.27.5; Python 3.14 with the versions pinned in `analysis/requirements.txt`. The cluster
+demo and the live experiment need Docker, kind 0.33, kubectl and Helm. Base images are pinned
+by digest.
+
+The live experiment (`make live-experiment`) measures latency and will not give the same
+numbers twice, on the same machine or another. Its shape should hold.

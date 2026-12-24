@@ -40,7 +40,13 @@ reversed the ranking, but two synthetic findings did not carry over, and the new
 default, feasible on every synthetic workload, was too small for 5% and 13% of
 production services. At an equal failure rate the observed maximum reserved less than
 any percentile, for both resources on both traces. A default based on it, chosen on
-half of the services, was too small for 2.0% and 4.1% of the other half.
+half of the services, was too small for 2.0% and 4.1% of the other half. Replaying the
+traces day by day, neither change detection nor margins adapted online improved on a slightly
+larger margin.
+
+Finally, a controlled experiment on a real, contended node separates capacity from
+responsiveness: a service given 25% more CPU than its nominal demand answered 65% of requests
+within 100 ms, and needed twice the demand to reach 99%.
 
 We contribute the evaluation methodology, a reproducible benchmark, a study of which
 synthetic findings transfer, and a tested Go implementation. We do not contribute a
@@ -81,11 +87,14 @@ developed in §3, and answering it properly changes which strategies look best.
    the recommender so another engine could be compared on identical terms (§5).
 3. **An empirical study** of 49,800 conditions, reporting savings alongside the
    degradation and failures that produced them (§7).
-4. **An implementation**: a tested Go engine, Kubernetes controller, Prometheus
+4. **A transfer study**: which synthetic findings hold on 6,704 production services, under a
+   protocol fixed in advance and with bounds where usage is censored (§9), followed by a
+   drift study (§10) and a live latency experiment (§11).
+5. **An implementation**: a tested Go engine, Kubernetes controller, Prometheus
    integration, REST API, Helm chart and CLI, sharing one recommendation code path
    with the experiments (§4).
-5. **Negative and self-correcting results**, including the refutation of the
-   project's own default and an ablation that initially measured nothing (§8).
+6. **Negative and self-correcting results**, including the refutation of two of the
+   project's own defaults and an ablation that initially measured nothing (§8).
 
 ---
 
@@ -274,15 +283,15 @@ generative model, significance would describe the simulator rather than workload
 
 ## 6. Implementation
 
-Go 1.27, roughly 6,500 lines of implementation and 3,500 of tests across
-`internal/{model,stats,recommender,cost,risk,kube,promapi,simulator,experiment,api,config,metrics}`.
+A Go service of about 11,000 lines with 7,600 lines of tests; [architecture.md](../docs/architecture.md)
+describes it.
 Deployment via Helm with least-privilege RBAC, non-root containers, a read-only
 root filesystem and dropped capabilities. Observability through Prometheus metrics
 on the optimizer itself, including which safety gates fired — a spike in
 OOM-protection firings means workloads started failing, while a spike in
 data-sufficiency firings usually means the metrics pipeline broke.
 
-Analysis in Python (pandas, numpy, scipy, matplotlib): the production system is Go,
+Analysis in Python (pandas, numpy, matplotlib): the production system is Go,
 the scientific analysis is Python, and neither is asked to be the other.
 
 ---
@@ -370,7 +379,37 @@ and is paid by all of them; the maximum already carries each service's own peak.
 
 ---
 
-## 10. Threats to validity
+## 10. Following workloads through time
+
+Details in [drift.md](drift.md). About 40% of the CPU failures in §9 needed more than anything
+in the fitted history, so the traces were replayed day by day with six policies. Recomputing
+the plain policy daily removed 12% to 21% of failures in three of four cases. A change-point
+rule and adaptive conformal margins did no better than choosing a slightly larger margin.
+Failures of a maximum-based policy are by construction demand not seen before, and usage
+history does not announce the day it arrives. The engine was left as it was.
+
+---
+
+## 11. What a user would notice
+
+Details in [live.md](live.md). The criterion used so far counts CPU work as served even if it
+is served late. On a two-CPU Kubernetes node shared with a neighbour that wanted all of it, an
+HTTP service with a known demand was given requests from half to twice that demand:
+
+| Request / nominal demand | Idle node: within 100 ms | Contended |
+|---:|---:|---:|
+| 1.1 | 100% | 4% |
+| 1.25 | 100% | 65% |
+| 2.0 | 100% | 99% |
+
+Without contention the request had no effect. With it, queues formed long before capacity ran
+out. The CPU failure rates in §9 are therefore too optimistic for latency-sensitive services on
+busy nodes and too pessimistic on idle ones. The memory assumption held: containers were
+killed when, and essentially only when, their limit was below their working set.
+
+---
+
+## 12. Threats to validity
 
 Treated in full in [threats_to_validity.md](threats_to_validity.md). The principal
 threats:
@@ -381,9 +420,10 @@ threats:
   outcomes cannot be resolved.
 - **Synthetic workloads are not production workloads.** Section 9 measures how much
   that mattered: two of the synthetic findings did not transfer.
-- **Replay is a model of Kubernetes, not Kubernetes.** CPU-as-ceiling and
-  limit=request both make reported risk an upper bound, in a known direction of
-  known sign but unknown magnitude.
+- **Capacity is not responsiveness.** Section 11 shows the gap on one synthetic service and
+  one machine. How large it is elsewhere is unknown.
+- **The new default was chosen on part of the traces it was tested on,** though on different
+  services. A third trace would be a stronger test.
 - **30-second resolution** means sub-scrape excursions are unrepresentable — the
   regime where percentile policies are most dangerous.
 - **"Savings" measures allocation, not spend.** Comparative claims are robust to the
@@ -391,7 +431,7 @@ threats:
 
 ---
 
-## 11. Related work
+## 13. Related work
 
 Autopilot (Rzadca et al., EuroSys 2020) is the closest published system: vertical
 scaling at Google, evaluated in deployment. Percentile targets with separate CPU and
@@ -403,7 +443,7 @@ details are in [related_work.md](related_work.md).
 
 ---
 
-## 12. Conclusion
+## 14. Conclusion
 
 The question this study set out to answer was not how to right-size Kubernetes
 workloads, but how to tell whether a right-sizing recommendation was any good. That
@@ -416,19 +456,22 @@ universally safe, and which one suffices is determined by a workload property th
 strategy cannot see. The observed maximum is not a bound, and a safety margin
 cannot rescue a statistic that excludes the event it must cover.
 
-Most usefully for the credibility of the rest: these experiments refuted the
-project's own default policy twice, once in simulation and once on production traces,
-and an ablation was found to be measuring nothing at all. All are reported. A study whose experiments can only confirm its design is not
-measuring the design.
+On production workloads one lesson stands out: compared at equal reliability, the choice of
+statistic matters more than the margin, and the observed maximum is the cheapest choice.
+Percentiles look economical because they are usually allowed to fail more often.
+
+These experiments refuted the project's own default policy twice, once in simulation and once
+on production traces, and an ablation was found to be measuring nothing at all. All are
+reported. A study whose experiments can only confirm its design is not measuring the design.
 
 ---
 
-## 13. Future work
+## 15. Future work
 
-Ordered by expected value: a live deployment with latency measurement; a recent
-Kubernetes trace with OOM events linked to containers; detecting when a service has
-moved to a new level, which caused many of the failures observed; margins that adapt
-online under drift; joint request and limit optimisation.
+Ordered by expected value: a CPU criterion based on latency instead of unserved work; a recent
+Kubernetes trace with OOM events linked to containers; reacting within minutes through in-place
+resizing, since history does not predict level shifts; a third trace for the revised default;
+joint request and limit optimisation.
 
 Deliberately excluded: a deep-learning recommender. Nothing in these results
 suggests the bottleneck is model capacity. The failures observed come from
@@ -442,14 +485,13 @@ expressive function approximator, and both are made harder to diagnose by one.
 
 ```bash
 make test          # unit, integration and property tests
-make experiments   # 49,800 conditions, ~2 minutes
-make analysis      # every figure and table in this report
+make reproduce     # re-run all experiments, recompute all tables, compare
+make analysis traces-analysis   # regenerate the figures
 make kind-e2e      # end-to-end validation on a real cluster
 ```
 
-Every figure and table is generated by `analysis/scripts/figures.py` from the
-result files in `experiments/results/`. Nothing in this report is transcribed by
-hand.
+Every figure and table is generated from the files in `experiments/results/`. The headline
+numbers in the text are checked against them by `make reproduce`, also in CI.
 
 ## Document map
 
@@ -463,6 +505,7 @@ hand.
 | [limitations.md](limitations.md) | What the system does not do |
 | [threats_to_validity.md](threats_to_validity.md) | What could make the findings wrong |
 | [external_validation.md](external_validation.md) | The study on Google and Alibaba traces |
+| [drift.md](drift.md), [live.md](live.md) | The drift study and the live experiment |
 | [datasets.md](datasets.md) | Trace selection and limitations |
 | [reproducibility.md](reproducibility.md) | How to regenerate everything |
 | [related_work.md](related_work.md) | What exists and what is different |

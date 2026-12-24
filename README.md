@@ -89,6 +89,35 @@ Details, intervals and limits: [external_validation.md](research/external_valida
 
 ---
 
+## How it works
+
+```mermaid
+flowchart LR
+  k8s[Kubernetes API] -- "requests, OOM evidence" --> engine
+  prom[Prometheus] -- "usage history" --> engine
+  lab["Simulator and<br>production traces"] -- "usage history" --> engine
+  subgraph engine [Recommendation engine]
+    direction LR
+    strategy["Strategy<br>statistics only"] --> gates["Safety gates<br>may hold back, never cut deeper"]
+  end
+  engine --> api["REST API, CLI,<br>metrics, dashboard"]
+  engine -- "opted-in workloads only" --> apply["Apply controller<br>bounded steps"] --> k8s
+  engine --> study["Experiments and<br>trace study"]
+```
+
+A Go service lists workloads through client-go, reads a week of usage per container from
+Prometheus, and turns it into recommendations with reasons. Statistics and safety rules are
+kept apart, so each can be measured on its own. The research side feeds the **same engine**
+from a simulator or from production traces, which is why its findings are about the code that
+is deployed.
+
+A cycle over 10,000 workloads takes 14.5 s and peaks at 182 MB of heap, not counting
+Prometheus ([performance](docs/performance.md)). [Architecture](docs/architecture.md) and
+[design decisions](docs/design-decisions.md) go further, including what was considered and
+left out.
+
+---
+
 ## What it looks like
 
 Real output, from a real cluster (kind + Prometheus + synthetic load generators):
@@ -138,24 +167,9 @@ measurable rather than invisible.
 
 ![Grafana dashboard showing cost, recommendation decisions and optimizer health](docs/images/grafana-dashboard.png)
 
-A live capture from the local `kind` stack (`make kind-up`), not a mock-up. Three
-things on it are worth pointing out, because they are what the engine is trying to
-tell an operator:
-
-- **`INSUFFICIENT_DATA` is 42% of CPU decisions here**, and that is the dashboard
-  working. The cluster had been running about half an hour against a 30-minute
-  window, so for many containers the engine correctly declined to make a claim
-  rather than producing a confident number from a handful of samples.
-- **Safety gates fired** shows *which* rule withheld a recommendation. A rise in
-  `oom-protection` means workloads started being killed; a rise in
-  `data-sufficiency`, as here, usually means the metrics pipeline is thin or new —
-  a distinction that is invisible if you only plot savings.
-- **Time since last successful analysis** is given its own panel because a stale
-  recommendation describes a cluster that no longer exists. It is the first thing
-  to alert on.
-
-The dashboard JSON lives in [`dashboards/`](dashboards/) and the Helm chart can
-provision it into an existing Grafana with `grafanaDashboard.enabled=true`.
+A live capture from the local `kind` stack (`make kind-up`). Two panels matter most to an
+operator: **safety gates fired**, which shows why recommendations are being withheld, and
+**time since last successful analysis**, which is the first thing to alert on.
 
 ---
 
@@ -167,10 +181,13 @@ Open the [explorer](https://anishc23.github.io/kubernetes-cost-engine/), or rege
 everything:
 
 ```bash
-make experiments analysis   # synthetic study: 49,800 conditions, about a minute
-make traces-analysis        # trace tables and figures from the committed results
+make reproduce              # re-run all experiments, recompute all tables, compare: ~1 minute
+make experiments analysis   # regenerate the synthetic results and figures
 make traces-fetch traces    # the trace study from the raw data (27 GB download)
 ```
+
+You need Go 1.27 and Python 3.14; the cluster demo also needs Docker, kind, kubectl and
+Helm. [Reproducibility](research/reproducibility.md) has the details.
 
 ### Run it against a real cluster
 
@@ -189,8 +206,8 @@ kubectl -n cost-optimizer port-forward svc/cost-optimizer-k8s-cost-optimizer 808
 curl -s localhost:8080/api/v1/summary | jq
 ```
 
-**This does not modify your cluster.** Mutation requires two independent settings
-and is off by default — see [docs/security.md](docs/security.md).
+**This does not modify your cluster.** Changing workloads requires two settings and a
+label on each workload, and is off by default; see [docs/security.md](docs/security.md).
 
 ---
 
@@ -221,57 +238,22 @@ answer.**
 
 ---
 
-## Repository map
+## Where to read on
+
+| If you are | Start with | Then |
+|---|---|---|
+| **A researcher** | [Technical report](research/technical_report.md) | [External validation](research/external_validation.md), [live experiment](research/live.md), [drift study](research/drift.md), [threats to validity](research/threats_to_validity.md), [related work](research/related_work.md) |
+| **An engineer** | [Architecture](docs/architecture.md) | [Design decisions](docs/design-decisions.md), [performance](docs/performance.md), [security](docs/security.md), [failure modes](docs/failure-modes.md) |
+| **Running it** | [Quick start](#quick-start) | [Algorithm](docs/recommendation-algorithm.md), [API](docs/api.md), [cost model](docs/cost-model.md), [troubleshooting](docs/troubleshooting.md) |
+| **Checking it** | [Reproducibility](research/reproducibility.md) | [Datasets](research/datasets.md), [methodology](research/methodology.md), [audit](docs/audit.md), [completion report](FINAL_PROJECT_COMPLETION_REPORT.md) |
 
 | Path | Contents |
 |---|---|
-| [`research/`](research/) | The study: questions, methodology, results, threats to validity |
-| [`docs/`](docs/) | Architecture, algorithm, cost model, security, failure modes, troubleshooting |
-| [`internal/recommender/`](internal/recommender/) | Strategies, safety gates, the engine |
-| [`internal/simulator/`](internal/simulator/) | Generative workloads, censoring, counterfactual replay |
-| [`internal/trace/`](internal/trace/), [`internal/tracestudy/`](internal/tracestudy/) | Production trace ingestion and evaluation |
-| [`internal/calibrate/`](internal/calibrate/) | Margins from backtests (split conformal prediction) |
-| [`internal/apply/`](internal/apply/) | Bounded, opt-in writes to the cluster |
-| [`internal/baseline/`](internal/baseline/) | VPA's algorithm, checked against upstream |
-| [`internal/experiment/`](internal/experiment/) | Matrix expansion, provenance, results — **no right-sizing logic** |
-| [`experiments/configs/`](experiments/configs/) | Version-controlled experiment specifications |
-| [`analysis/`](analysis/) | Python analysis; every figure and table |
-| [`helm/`](helm/) | Chart with least-privilege RBAC and render-time guardrails |
-
-Start with [`research/technical_report.md`](research/technical_report.md) for the
-study, or [`docs/architecture.md`](docs/architecture.md) for the system.
-
----
-
-## Documentation
-
-**Research** — [Problem statement](research/problem_statement.md) ·
-[External validation](research/external_validation.md) and its
-[protocol](research/external_validation_protocol.md) ·
-[Drift study](research/drift.md) ·
-[Live experiment](research/live.md) ·
-[Datasets](research/datasets.md) ·
-[Technical report](research/technical_report.md) ·
-[Methodology](research/methodology.md) ·
-[Experiments](research/experiments.md) ·
-[Results](research/results.md) ·
-[Threats to validity](research/threats_to_validity.md) ·
-[Limitations](research/limitations.md) ·
-[Related work](research/related_work.md) ·
-[Reproducibility](research/reproducibility.md)
-
-**Engineering** — [Architecture](docs/architecture.md) ·
-[Design decisions](docs/design-decisions.md) ·
-[Recommendation algorithm](docs/recommendation-algorithm.md) ·
-[API reference](docs/api.md) ·
-[Performance](docs/performance.md) ·
-[Scalability](docs/scalability.md) ·
-[Security](docs/security.md) ·
-[Cost model](docs/cost-model.md) ·
-[Failure modes](docs/failure-modes.md) ·
-[Troubleshooting](docs/troubleshooting.md) ·
-[Audit](docs/audit.md) ·
-[Phase reports](docs/phase-reports.md)
+| `internal/recommender`, `apply`, `calibrate` | The engine, writes to the cluster, calibrated margins |
+| `internal/kube`, `promapi`, `api`, `cost` | Discovery, queries, REST API, cost model |
+| `internal/simulator`, `experiment` | Synthetic workloads and the experiment runner |
+| `internal/trace`, `tracestudy`, `baseline` | Production traces, their evaluation, the VPA baseline |
+| `experiments/`, `analysis/`, `site/` | Configurations and results, figures and tables, explorer |
 
 ---
 
@@ -300,7 +282,8 @@ when you do.
 ## Status and license
 
 Research project with a deployable implementation: unit, property, fuzz, fake-cluster,
-chart and end-to-end tests, the last on a real kind cluster including apply mode.
+chart and end-to-end tests, the last on real kind clusters, including apply mode and
+recovery from a Prometheus outage. CI also reproduces the published results.
 Releases are scanned, signed and carry an SBOM. Not validated in production.
 
 Licensed under the [Apache License 2.0](LICENSE). Contributions welcome — see

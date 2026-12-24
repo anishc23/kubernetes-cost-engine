@@ -1,7 +1,6 @@
 package simulator
 
 import (
-	"math"
 	"time"
 
 	"github.com/anishc23/k8s-cost-optimizer/internal/model"
@@ -320,8 +319,3 @@ func SavingsFraction(from, to float64) float64 {
 	}
 	return (from - to) / from
 }
-
-// Clamp01 constrains a fraction to [0,1] for reporting. It is applied only to
-// quantities that are fractions by construction, where a value outside the range
-// indicates floating-point drift rather than a real measurement.
-func Clamp01(v float64) float64 { return math.Max(0, math.Min(1, v)) }

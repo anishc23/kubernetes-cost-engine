@@ -1,10 +1,12 @@
 package apply
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -162,5 +164,29 @@ func TestBudgetFavoursIncreases(t *testing.T) {
 	run(p, o, "a", "b", "starved")
 	if len(p.calls) != 2 || p.calls[1] != (call{"starved", false}) {
 		t.Errorf("calls = %v, want only the starved workload changed", p.calls)
+	}
+}
+
+// Every change restarts the pods and starts a cooldown. Changing memory while CPU is
+// one sample short of a decision would cost a second restart a day later.
+func TestPlanWaitsUntilEveryResourceIsDecided(t *testing.T) {
+	ready := change(model.DecisionDecrease, model.RiskLow, 1000, 800)
+	pending := change(model.DecisionInsufficientData, model.RiskUnknown, 1<<30, 0)
+	if _, why := Plan(workload("a"), recommendation("a", ready, pending), opts, now); why == "" {
+		t.Error("changed the workload before memory had enough data")
+	}
+}
+
+// The audit log is what someone reads to undo a change, so it must state the requests
+// in force afterwards, not a placeholder for the resource that was left alone.
+func TestAuditLogRecordsUnchangedResources(t *testing.T) {
+	var log bytes.Buffer
+	c := New(&fakePatcher{}, opts, slog.New(slog.NewJSONHandler(&log, nil)), nil)
+	c.now = func() time.Time { return now }
+	blocked := change(model.DecisionBlocked, model.RiskHigh, 1<<30, 0)
+	c.Run(context.Background(), []model.Workload{workload("a")},
+		[]model.WorkloadRecommendation{recommendation("a", change(model.DecisionDecrease, model.RiskLow, 1000, 800), blocked)})
+	if !strings.Contains(log.String(), `"memory_bytes_after":1073741824`) || !strings.Contains(log.String(), `"cpu_milli_after":800`) {
+		t.Errorf("audit log: %s", log.String())
 	}
 }

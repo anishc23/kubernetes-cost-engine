@@ -19,7 +19,7 @@ import (
 // to the data, and survives schema changes. CSV is the analysis format. Both are
 // written because the analysis layer is pandas and the archive needs to be
 // readable without it.
-func WriteJSON(res *Result, path string) error {
+func WriteJSON(res *Result, path string) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create results directory: %w", err)
 	}
@@ -27,7 +27,7 @@ func WriteJSON(res *Result, path string) error {
 	if err != nil {
 		return fmt.Errorf("create %s: %w", path, err)
 	}
-	defer f.Close()
+	defer closeInto(f, &err)
 	enc := json.NewEncoder(f)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(res); err != nil {
@@ -75,7 +75,7 @@ var csvColumns = []string{
 // the numeric columns compress about fourteen-fold — 38 MB of plain CSV becomes
 // under 3 MB. pandas reads ".csv.gz" transparently by extension, so the analysis
 // layer needs no special handling, and `zcat` still makes the raw rows readable.
-func WriteCSV(res *Result, path string) error {
+func WriteCSV(res *Result, path string) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create results directory: %w", err)
 	}
@@ -83,17 +83,16 @@ func WriteCSV(res *Result, path string) error {
 	if err != nil {
 		return fmt.Errorf("create %s: %w", path, err)
 	}
-	defer f.Close()
+	defer closeInto(f, &err)
 
 	var out io.Writer = f
 	if strings.HasSuffix(path, ".gz") {
 		gz := gzip.NewWriter(f)
-		defer gz.Close()
+		defer closeInto(gz, &err)
 		out = gz
 	}
 
 	w := csv.NewWriter(out)
-	defer w.Flush()
 	if err := w.Write(csvColumns); err != nil {
 		return fmt.Errorf("write header: %w", err)
 	}
@@ -104,6 +103,15 @@ func WriteCSV(res *Result, path string) error {
 	}
 	w.Flush()
 	return w.Error()
+}
+
+// closeInto reports a failure to close through the caller's error. The last buffered
+// bytes are written on close, so ignoring it would let a truncated results file pass as
+// complete.
+func closeInto(c io.Closer, err *error) {
+	if cerr := c.Close(); cerr != nil && *err == nil {
+		*err = fmt.Errorf("close results file: %w", cerr)
+	}
 }
 
 func (r Record) csvRow() []string {

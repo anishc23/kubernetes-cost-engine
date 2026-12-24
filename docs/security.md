@@ -7,7 +7,7 @@ requests. The assets worth protecting, and the realistic threats to each:
 
 | Asset | Threat | Mitigation |
 |---|---|---|
-| Workload availability | a bad recommendation applied automatically restarts pods with too little memory | mutation off by default, behind two independent switches; `BLOCKED`/`INSUFFICIENT_DATA` never applied; bounded maximum decrease |
+| Workload availability | a bad recommendation applied automatically restarts pods with too little memory | changes off by default, behind two settings and a label per workload; `BLOCKED`/`INSUFFICIENT_DATA` never applied; bounded maximum decrease |
 | Cluster metadata | a compromised optimizer reads what it can see | read-only RBAC by default; no access to secrets or configmaps |
 | The optimizer process | container escape or lateral movement | non-root, read-only root filesystem, all capabilities dropped, distroless base with no shell |
 | Cost data | savings figures inform business decisions | figures are estimates with stated limits, surfaced everywhere they appear |

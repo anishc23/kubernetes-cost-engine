@@ -70,9 +70,6 @@ type Config struct {
 	Step time.Duration
 	// BearerTokenFile, when set, authenticates to a protected Prometheus.
 	BearerTokenFile string
-	// InsecureSkipVerify disables TLS verification. Defaults off and should stay
-	// off outside development clusters.
-	InsecureSkipVerify bool
 }
 
 // Client is the Prometheus-backed Source.

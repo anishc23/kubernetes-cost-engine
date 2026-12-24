@@ -87,6 +87,13 @@ func Plan(w model.Workload, rec model.WorkloadRecommendation, opts Options, now 
 	if w.LastApplied != nil && now.Sub(*w.LastApplied) < opts.Cooldown {
 		return rec, "in cooldown since the last applied change"
 	}
+	// A change restarts the pods and starts the cooldown, so it waits until every
+	// resource has been decided instead of changing one now and another a day later.
+	for _, c := range rec.Containers {
+		if c.CPU.Decision == model.DecisionInsufficientData || c.Memory.Decision == model.DecisionInsufficientData {
+			return rec, "waiting for enough data on every resource"
+		}
+	}
 	declared := map[string]model.ResourceRequests{}
 	for _, c := range w.Containers {
 		declared[c.Name] = c.Declared
@@ -211,6 +218,15 @@ func (c *Controller) Run(ctx context.Context, workloads []model.Workload, recs [
 	return out
 }
 
+// inForce is the request after the change: the target if it was applied, otherwise the
+// one that was already there.
+func inForce(r model.ResourceRecommendation) float64 {
+	if actionable(r) {
+		return r.Target
+	}
+	return r.Current
+}
+
 func increases(r model.WorkloadRecommendation) bool {
 	for _, c := range r.Containers {
 		if c.CPU.Decision == model.DecisionIncrease || c.Memory.Decision == model.DecisionIncrease {
@@ -236,8 +252,8 @@ func (c *Controller) record(w model.Workload, rec model.WorkloadRecommendation, 
 		for _, ct := range rec.Containers {
 			c.log.Warn("applied recommendation",
 				"workload", key, "container", ct.Container, "policy_id", rec.PolicyID,
-				"cpu_milli_before", ct.CPU.Current, "cpu_milli_after", ct.CPU.Target,
-				"memory_bytes_before", ct.Memory.Current, "memory_bytes_after", ct.Memory.Target)
+				"cpu_milli_before", ct.CPU.Current, "cpu_milli_after", inForce(ct.CPU),
+				"memory_bytes_before", ct.Memory.Current, "memory_bytes_after", inForce(ct.Memory))
 		}
 	}
 	return Outcome{Workload: key, Result: result, Reason: reason}

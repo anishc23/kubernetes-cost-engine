@@ -118,7 +118,7 @@ the study: shorter excursions are not representable (see
 ## Reproducing
 
 ```bash
-make experiments      # all configs -> experiments/results/  (~2 min)
+make experiments      # all configs -> experiments/results/  (~1 min)
 make analysis         # all figures and tables               (~30 s)
 
 # or one at a time

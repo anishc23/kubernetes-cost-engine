@@ -2,8 +2,8 @@ apiVersion: v2
 name: k8s-cost-optimizer
 description: Kubernetes resource right-sizing engine with resource-specific CPU and memory policies, risk-aware recommendations and allocation-based cost estimation.
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.3.0
+appVersion: "0.3.0"
 keywords:
   - kubernetes
   - cost-optimization

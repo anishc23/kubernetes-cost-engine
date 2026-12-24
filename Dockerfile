@@ -1,6 +1,6 @@
 # Multi-stage build producing a minimal, non-root image.
 
-FROM golang:1.27.5-alpine AS build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 
 # git is needed only to stamp the commit into the binary.
 RUN apk add --no-cache git ca-certificates
@@ -36,7 +36,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # --- runtime ---
 # Distroless static: no shell, no package manager, no libc. There is nothing for
 # an attacker who achieves execution to pivot with, and it keeps the image small.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 COPY --from=build /out/optimizer /usr/local/bin/optimizer
 COPY --from=build /out/koctl /usr/local/bin/koctl

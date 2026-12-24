@@ -48,6 +48,7 @@ func main() {
 	case "burn":
 		for range runtime.NumCPU() {
 			go func() {
+				//lint:ignore SA5002 burning CPU is the purpose
 				for {
 				}
 			}()
@@ -78,16 +79,10 @@ func serve() error {
 		defer runtime.UnlockOSThread()
 		// Stopping when the client gives up keeps one run's backlog out of the next.
 		for start := threadCPU(); threadCPU()-start < workPerRequest && r.Context().Err() == nil; {
-			for range 2000 {
-				sink++
-			}
 		}
 	})
 	return http.ListenAndServe(":8080", mux)
 }
-
-// sink keeps the busy loop from being removed. Races on it are harmless.
-var sink uint64
 
 type result struct {
 	Sent   int     `json:"sent"`

@@ -66,6 +66,10 @@ fmt: ## Format Go source
 vet: ## Run go vet
 	go vet ./...
 
+.PHONY: staticcheck
+staticcheck: ## Run staticcheck
+	go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
 .PHONY: test
 test: ## Run the full test suite
 	go test ./... -count=1
@@ -94,7 +98,7 @@ lint-chart: ## Lint and render the Helm chart
 	@echo "chart renders"
 
 .PHONY: verify
-verify: fmt vet test lint-chart ## Everything CI runs
+verify: fmt vet staticcheck test lint-chart ## Everything CI runs
 	@git diff --exit-code -- '*.go' \
 	  || (echo "ERROR: gofmt produced changes; commit them" && exit 1)
 	@echo "verify: OK"
@@ -155,6 +159,10 @@ traces-analysis: venv ## Regenerate trace tables, figures and explorer data from
 live-experiment: venv ## Measure latency against requests on a temporary kind cluster (35 min, needs Docker)
 	$(PYTHON) scripts/live_experiment.py
 	$(PYTHON) analysis/scripts/live.py
+
+.PHONY: reproduce
+reproduce: venv ## Regenerate the synthetic results and trace tables and compare them with the committed ones
+	$(PYTHON) analysis/scripts/verify.py
 
 .PHONY: status
 status: venv ## Regenerate career/project-status.pdf from measured values
@@ -227,5 +235,9 @@ e2e-apply: ## Turn apply mode on in the kind cluster and test it (changes the de
 	  --set analysis.apply=true --set rbac.allowApply=true --wait --timeout 5m
 	E2E_APPLY=1 go test ./test/e2e/ -tags=e2e -run ApplyMode -v -count=1 -timeout 15m
 
+.PHONY: e2e-recovery
+e2e-recovery: ## Take Prometheus down and back up; loses the kind cluster's usage history
+	E2E_OUTAGE=1 go test ./test/e2e/ -tags=e2e -run Outage -v -count=1 -timeout 15m
+
 .PHONY: kind-e2e
-kind-e2e: kind-up kind-deploy e2e e2e-namespaced e2e-apply ## Full end-to-end run from an empty machine
+kind-e2e: kind-up kind-deploy e2e e2e-namespaced e2e-apply e2e-recovery ## Full end-to-end run from an empty machine

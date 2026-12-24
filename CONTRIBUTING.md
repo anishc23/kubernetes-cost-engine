@@ -37,7 +37,7 @@ that "it seems better" had been wrong.
 
 ### Safety defaults do not move
 
-- Mutation stays off by default, behind two independent settings.
+- Changing workloads stays off by default, behind two settings and a label per workload.
 - Only requests are patched, never limits.
 - `BLOCKED` and `INSUFFICIENT_DATA` are never applied.
 - No `delete` verb, no secret access in RBAC.

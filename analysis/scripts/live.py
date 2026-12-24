@@ -72,13 +72,15 @@ are medians of three runs, bars their range. On a contended node the server gets
 request and no more, and latency needs more headroom than throughput does.""")
 
 
-def main():
+def main(quiet=False):
     d, m = pd.read_csv(LIVE / "latency.csv"), pd.read_csv(LIVE / "memory.csv")
     t = summarise(d)
     common.write_table(t.set_index("condition"), "live_latency")
     v = verdicts(t, m)
     common.write_table(v.set_index("hypothesis"), "live_hypotheses")
     figure(t)
+    if quiet:
+        return
     print(t[["condition", "ratio", "cpu_milli", "p50_ms", "p99_ms", "within_100ms"]].round(3).to_string(index=False))
     for r in v.itertuples():
         print(r.hypothesis, "supported" if r.supported else "REFUTED", "-", r.evidence)

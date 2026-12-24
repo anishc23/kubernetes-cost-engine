@@ -492,7 +492,7 @@ never decreases a value, percentiles are monotonic. Fake-clientset tests for
 Kubernetes discovery including OOM detection and owner resolution. A fake
 Prometheus source for the analysis service. Helm chart tests that render the chart
 and assert on RBAC — that secrets are never granted, that `delete` is never
-granted, that apply mode needs two switches. And an end-to-end test on kind with a
+granted, that apply mode needs two settings, on top of the label each workload needs. And an end-to-end test on kind with a
 real load generator.
 
 I also pin the experimental findings into tests: if someone changes the default

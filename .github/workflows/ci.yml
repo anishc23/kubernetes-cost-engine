@@ -35,6 +35,9 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Staticcheck
+        run: make staticcheck
+
       - name: Build
         run: make build
 
@@ -100,7 +103,7 @@ jobs:
         run: go test ./test/helm/ -v -count=1
 
   experiments:
-    name: Experiment pipeline
+    name: Reproduce published results
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,14 +112,16 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      # The smoke configuration, not the full suite: this checks that the
-      # pipeline runs end to end after a change, in about a second. Regenerating
-      # the published results is a deliberate act, not something CI should do.
-      - name: Smoke experiment
-        run: make experiment-smoke
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
 
-      - name: Verify every shipped experiment config loads
-        run: go test ./internal/experiment/ -run Shipped -v -count=1
+      # All 49,900 conditions are run again and compared with the committed results, the
+      # trace tables are recomputed, and the figures quoted in the documents are checked
+      # against them. Runners are x86 and the results were produced on arm64, so this
+      # also tests that they do not depend on the machine.
+      - name: Reproduce the published results
+        run: make reproduce
 
   e2e:
     name: End-to-end on Kubernetes ${{ matrix.kubernetes }}
@@ -185,6 +190,9 @@ jobs:
       # Last, because it changes the cluster the tests above inspect.
       - name: Apply mode
         run: make e2e-apply
+
+      - name: Recovery from a Prometheus outage
+        run: make e2e-recovery
 
       - name: Diagnostics on failure
         if: failure()

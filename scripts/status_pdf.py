@@ -198,7 +198,7 @@ def build():
             ("Repository", f"{REPO}, {g['visibility']}, {g['licence']}"),
             ("Description", g["description"]),
             ("History", f"{commits} commits. Contributors on GitHub: {len(g['contributors'])} ({who}). Distinct author addresses: {len(authors)}. Co-author trailers: {'none' if not trailers else 'PRESENT'}."),
-            ("CI", f"Latest completed run on main: {g['ci']}. Jobs: build, race detector and fuzzing; vulnerability scan; VPA baseline check; Helm chart; experiment pipeline; end-to-end on Kubernetes 1.34 and 1.37 including apply mode."),
+            ("CI", f"Latest completed run on main: {g['ci']}. Jobs: build, race detector and fuzzing; vulnerability scan; VPA baseline check; Helm chart; reproduction of the published results on x86; end-to-end on Kubernetes 1.34 and 1.37, including apply mode and recovery from an outage."),
             ("Release", g["release"] or "none yet"),
             ("Published", "Container image and Helm chart on ghcr.io (amd64 and arm64, scanned, SBOM, keyless signature); results explorer on GitHub Pages"),
             ("Languages", languages()),
@@ -220,7 +220,7 @@ def build():
         ("Coverage", f"{min(core.values()):.0f}% to {max(core.values()):.0f}% across packages with tests, {cov.get('kube', 0):.0f}% for the Kubernetes client: " + ", ".join(f"{k} {v:.0f}" for k, v in sorted(cov.items()))),
         ("Evaluation data", f"{n:,} simulated conditions; {services[G]:,} Google jobs and {services[A]:,} Alibaba applications"),
         ("Performance", "Full cycle for 10,000 workloads: 14.5 s of optimizer time and 182 MB peak heap, against a stand-in for Prometheus. Memory kept between cycles at 1,000 workloads cut from 662 MB to about 3 MB. A real Prometheus on 4 CPUs answers 350 to 660 of these queries per second."),
-        ("Audit", "Code checked against its documentation; nine defects found and fixed, among them N-replica workloads sized at N times their need (docs/audit.md)"),
+        ("Audit", "Code checked against its documentation; eleven defects found and fixed, among them N-replica workloads sized at N times their need (docs/audit.md)"),
     ]))
 
     s += section("6. CV bullets", Paragraph("Choose two to four. Longer versions and sources: career/resume-bullets.md.", small))

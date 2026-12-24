@@ -13,19 +13,21 @@ what the code produces.
 ## Defects
 
 The code was compared with its documentation, claim by claim. Defects 1 to 6 and 8 were
-each reproduced by a failing test first, 7 by a scanner and 9 on a live cluster.
+each reproduced by a failing test first, 7 by a scanner, 9 on a live cluster, 10 in CI and 11 by static analysis.
 
 | | Defect | Consequence | Status |
 |---|---|---|---|
 | 1 | Usage was summed over replicas and compared with a per-pod request | An N-replica workload was sized at about N times its need. The demo workloads mostly had one replica, so the end-to-end test passed. | Fixed |
 | 2 | Apply mode had configuration, RBAC, documentation and a log line, but nothing called it | A documented feature did not exist | Implemented |
 | 3 | A Prometheus outage replaced the last good snapshot with an empty one | The API reported a cluster with nothing in it. The documentation said the opposite. | Fixed |
-| 4 | The snapshot kept every raw sample until the next cycle | 662 MB at 1,000 workloads, above the chart's 512Mi limit | Fixed: 2.2 MB |
+| 4 | The snapshot kept every raw sample until the next cycle | 662 MB at 1,000 workloads, above the chart's 512Mi limit | Fixed: 2 to 3 MB |
 | 5 | Workload names containing a dot produced invalid PromQL | Those workloads could never be analysed | Fixed |
 | 6 | The throttling ratio divided by at least 1 | Throttling was understated for mostly idle containers | Fixed |
 | 7 | 15 reachable vulnerabilities in the Go standard library | Outdated toolchain, no scanning | Fixed, now scanned in CI |
 | 8 | The API left out workloads that needed *more* resources, since their savings are negative | The workloads most in need of attention were invisible by default. Found later, while writing the API reference. | Fixed |
 | 9 | A container killed for memory was only recognised if the kubelet labelled it `OOMKilled` | The kubelet omitted the label for 3 of 46 kills in the [live experiment](../research/live.md), so the memory of a failing container could have been reduced. Found by that experiment. | Fixed |
+| 10 | Apply mode changed one resource as soon as it was decided, restarting the pods and starting the cooldown before the other was | Two restarts a day apart instead of one; the audit log recorded the untouched resource as set to 0. Found by a CI failure. | Fixed |
+| 11 | Errors on closing a results file were ignored | A full disk could have left a truncated file that looked complete | Fixed |
 
 Defect 1 is the instructive one. It had tests, but they checked the shape of the
 query rather than its meaning, and its error was always on the safe side, so

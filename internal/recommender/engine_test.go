@@ -308,7 +308,6 @@ func TestOOMHistoryAllowsIncrease(t *testing.T) {
 }
 
 func TestUsageExceedingRequestBlocksReduction(t *testing.T) {
-	e := mustEngine(t, sufficientPolicy())
 	ev := model.RestartEvidence{}
 	// p99 usage above the current request, but a low mean so a mean-based policy
 	// would still propose a reduction.
@@ -316,7 +315,7 @@ func TestUsageExceedingRequestBlocksReduction(t *testing.T) {
 	p := sufficientPolicy()
 	p.CPUStrategy = "mean"
 	p.CPUSafetyFactor = 1.0
-	e = mustEngine(t, p)
+	e := mustEngine(t, p)
 	cpu := series(model.ResourceCPU, 30*time.Second, vals...)
 	mem := series(model.ResourceMemory, 30*time.Second, repeat(200e6, 120)...)
 	rec := e.Recommend(workload(cpu, mem, 1000, 4e9, &ev))

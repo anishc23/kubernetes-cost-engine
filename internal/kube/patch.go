@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
-
 	"github.com/anishc23/k8s-cost-optimizer/internal/model"
 	"github.com/anishc23/k8s-cost-optimizer/pkg/quantity"
 )
@@ -84,16 +82,4 @@ func buildResourcePatch(w model.Workload, rec model.WorkloadRecommendation, now 
 
 func actionable(d model.Decision) bool {
 	return d == model.DecisionDecrease || d == model.DecisionIncrease
-}
-
-// resourceListFor is a helper used by tests to construct container resources.
-func resourceListFor(cpu, memory string) corev1.ResourceRequirements {
-	rr := corev1.ResourceRequirements{Requests: corev1.ResourceList{}}
-	if cpu != "" {
-		rr.Requests[corev1.ResourceCPU] = mustQuantity(cpu)
-	}
-	if memory != "" {
-		rr.Requests[corev1.ResourceMemory] = mustQuantity(memory)
-	}
-	return rr
 }
